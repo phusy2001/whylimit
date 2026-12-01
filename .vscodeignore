@@ -1,0 +1,11 @@
+# Not shipped in the .vsix: tests, CI, local caches and build output
+test/**
+scripts/**
+.github/**
+.vscode-test/**
+node_modules/**
+eslint.config.js
+package-lock.json
+*.vsix
+build/**
+**/*.tmp

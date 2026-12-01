@@ -1,0 +1,147 @@
+# Changelog
+
+All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- **ESLint** (`npm run lint`, `eslint.config.js`). `npm run package` runs the lint and the unit tests before building the `.vsix`.
+
+## [1.0.0] - 2026-12-01
+
+### Added
+
+- **MIT license** (`LICENSE`), shipped in the `.vsix`.
+- **Welcome on first run**: a one-time notification with how many sessions WhyLimit found and over how many days, **Open analysis**, and **Keep 90 days of history** when Claude Code keeps conversations for less than 60 days.
+- **All projects when the open folder has no sessions**: the panel and the status bar show all projects instead of an empty page, with a note saying why.
+- On the first panel load, the daily summaries are built straight away, so *Usage by week* is not empty for the first minute.
+- **One-command install**: `npm run install-local` links this folder into VS Code, registers it in `extensions.json` (with a backup) and replaces older links; run it again after a version bump. `npm run uninstall-local` removes it, `--dry-run` shows what would change, and `npm run package` builds a `.vsix`.
+- **A page for no history at all**: when there is no Claude Code history on the computer, the panel explains where WhyLimit looks and offers to open the extra data folders setting.
+- **Clear quota notes**: without limit figures, the status bar tooltip says to run `/usage` once. When Claude Code is not signed in to a Claude account (usually an API key), the quota section explains there is no 5-hour or weekly limit and the costs are real spend.
+
+### Changed
+
+- **English is the default language.** Vietnamese is one click away (top right of the panel) or in `whylimit.language`; a saved choice is kept.
+- Shorter status bar tooltip: four short lines instead of six.
+- Shorter wording in the *Usage by week* section and its history warning.
+
+### Fixed
+
+- **Much lower memory on the first load.** Transcripts are read in 1 MB chunks instead of whole files, and the background thread hands unused memory back to the system once idle. With a 711 MB history the peak dropped from about 780 MB to about 300 MB, and memory settles at about 140 MB instead of 400 MB. Results are identical, and the first load is slightly faster.
+- The status bar tooltip no longer says a model "auto-compacts at ~224k" as if that were a fixed point. Auto-compaction is mentioned only when it lowered the thresholds, with the range of points seen.
+
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- **Parallel sessions** in the status bar. It shows the session that costs most per turn, with the number of other sessions running (`(+2)`), and the tooltip lists them all. Each session uses its own model's thresholds.
+- **Ask Claude to write it**: a second hand-off button that copies a request for Claude to write a fuller hand-off note.
+- **Format check**: a warning at the top of the panel when Claude Code's transcripts or `~/.claude.json` no longer contain the fields WhyLimit reads.
+- **Integration test** (`npm run test:integration`) inside the installed VS Code, with a temporary profile.
+- Packaging instructions for a `.vsix`, and `.vscodeignore`.
+
+### Changed
+
+- **Analysis runs on a background thread** (`engine.js` + `worker.js`), so VS Code no longer freezes while the panel loads.
+- The status bar follows `/model` right away instead of after Claude's next reply.
+- **"Done" detection is exact where possible:**
+  - copy requests ask Claude to keep a `<!-- whylimit:<id> -->` marker at the end of the rule;
+  - turned-off MCP servers are read from Claude Code's own per-project list.
+- **Before/after** shows how many Claude replies each side is based on, and says *Not enough data* below 30 replies on either side.
+- **Enabling the reminder hook** checks that `node` exists (through the login shell) and writes its absolute path into the hook.
+
+### Fixed
+
+- The red "conversation too long" notification no longer holds up status bar updates while it stays open.
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- **Real limit figures.** The 5-hour and weekly limit percentages are read from the cache Claude Code keeps in `~/.claude.json`, with their reset times. WhyLimit adds its own estimate of usage since the last fetch. The status bar shows the % when the 5-hour limit reaches 80% or the weekly limit 90%, and the tooltip always shows both.
+- **Automatic calibration.** Every new real figure becomes a comparison point. The budget is the median of the last 8 points, and the panel shows how much the points disagree. Typing a % from `/usage` is still possible and now adds a point instead of replacing a single value.
+- **Daily summaries** in `~/.claude/whylimit/daily.json`, so weekly trends and before/after survive Claude Code deleting old transcripts. They feed a new **Usage by week** chart in the Progress tab.
+- **Keep 90 days of history** button and command: sets `cleanupPeriodDays` to 90 in `~/.claude/settings.json`, with a backup.
+- `whylimit.extraDirs` setting: read copies of other machines' `~/.claude/projects` folders.
+- The "Long replies" card shows how much of the output is Claude thinking.
+- Automated tests (`npm test`) with generated transcripts in a temporary folder.
+
+### Changed
+
+- **Costs use Claude Code's real price table** (API-price-equivalent dollars) instead of fixed relative weights. 1-hour cache writes are priced as such. Fixed prices remain as a fallback when the table is missing. Shares between causes, models and token types shift as a result; cache writes in particular were undercounted before.
+- The weekly window uses the real reset time instead of assuming a rolling 7 days.
+
+### Removed
+
+- The `whylimit.weeklyBudget` setting, replaced by comparison points.
+
+## [0.1.0] - 2026-12-01
+
+First release.
+
+### Status bar
+
+- Size of the current conversation (`Chat` / `Long chat` / `Too long`), coloured yellow and red at the conversation-length thresholds, refreshed every 15 seconds.
+- Drops to the post-compact size right after `/compact`, using the transcript's compaction record.
+- One-time alert when a conversation turns red, with **Copy /compact** and **Copy hand-off**.
+- Tooltip with the thresholds in use, where they come from, and today's quota pace once calibrated.
+
+### Panel
+
+- Header:
+  - scope switch (project / all projects);
+  - period buttons (1 / 7 / 30 days);
+  - a plain-language summary line;
+  - "updated N min ago" with a refresh button;
+  - language switch (Vietnamese / English).
+- Background refresh when the panel is visible and its data is older than 5 minutes, keeping the tab and scroll position.
+- **Overview**:
+  - verdict with estimated saving and up to five ranked suggestions;
+  - five health cards with analogies;
+  - quota, trend against the previous period, and the costliest sessions;
+  - usage chart: by hour for 1 day, by day for 7 days, grouped by week for 30 days. Shares in %, the busiest bar in orange, the in-progress bar faded;
+  - technical details.
+- **Culprits**:
+  - start-up cost breakdown per instruction file, skill and MCP server;
+  - costliest shell commands;
+  - reminder hook;
+  - repeated work;
+  - model by type of work.
+- **Sessions**:
+  - hand-off text to continue in a fresh session;
+  - session replay with thresholds, compactions (automatic ones in red) and the biggest jumps with their cause.
+- **Progress**: before/after tracking of suggestions, and the weekly report export.
+- Version shown at the bottom of the panel, read from `package.json`.
+- Readable in light and dark themes.
+
+### Suggestions and tracking
+
+- Every copy button pastes straight into Claude's chat box:
+  - `/compact`, `/model` and `/mcp` buttons copy the command;
+  - rule buttons copy a request for Claude to add the rule to `~/.claude/CLAUDE.md`.
+- **I did this** starts a before/after comparison (7 days before vs. since).
+- Suggestions are detected as done automatically when their rule is already in a CLAUDE.md file, or when an MCP server no longer appears at start-up. Removed auto-detections stay removed.
+- The *compact* suggestion also appears after repeated automatic compactions, and says how often and at what length they happened.
+
+### Quota
+
+- Current 5-hour block rebuilt from request timestamps (all projects). It shows start, reset time, time left, and usage compared with your heaviest and median blocks of the last 14 days.
+- Weekly % of quota and daily pace after calibrating with `/usage`.
+
+### Conversation-length thresholds
+
+- `whylimit.contextWarnK` and `whylimit.contextAlertK` settings. `0` (the default) means automatic.
+- Automatic mode lowers the thresholds for a model that auto-compacts early, learned from your history, with no model table to maintain. The defaults of 100k / 150k are never raised.
+
+### Analysis
+
+- Bottom-up cost per token type, model, agent, skill, MCP server, session, day and hour, with relative weights per token type and model.
+- Top-down attribution of context growth to start-up, Claude's own messages, tool results and leftovers after compaction.
+- Compactions counted from `compact_boundary` records, separating manual from automatic ones.
+
+### Other
+
+- Optional reminder hook (`hooks/bash-guard.js`) that nudges Claude when a shell command prints a lot. It is installed into `~/.claude/settings.json` with a backup and never blocks commands.
+- Weekly digest notification and Markdown report export, with session titles hidden by default.
+- Vietnamese and English interface.

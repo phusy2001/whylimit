@@ -1,0 +1,136 @@
+{
+  "name": "whylimit",
+  "displayName": "WhyLimit",
+  "description": "Unofficial usage insights for Claude Code: what is contributing to your limits usage, in plain language, with a drill-down and concrete actions.",
+  "keywords": [
+    "claude",
+    "claude code",
+    "usage",
+    "tokens",
+    "limits"
+  ],
+  "version": "1.0.0",
+  "license": "MIT",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "whylimit.open",
+        "title": "WhyLimit: Show Insights"
+      },
+      {
+        "command": "whylimit.calibrate",
+        "title": "WhyLimit: Calibrate with /usage"
+      },
+      {
+        "command": "whylimit.handoff",
+        "title": "WhyLimit: Copy Hand-off for Current Session"
+      },
+      {
+        "command": "whylimit.export",
+        "title": "WhyLimit: Export Report"
+      },
+      {
+        "command": "whylimit.guardOn",
+        "title": "WhyLimit: Enable Reminder Hook"
+      },
+      {
+        "command": "whylimit.guardOff",
+        "title": "WhyLimit: Disable Reminder Hook"
+      },
+      {
+        "command": "whylimit.keepHistory",
+        "title": "WhyLimit: Keep 90 Days of Claude Code History"
+      }
+    ],
+    "configuration": {
+      "title": "WhyLimit",
+      "properties": {
+        "whylimit.days": {
+          "type": "number",
+          "default": 7,
+          "description": "Look-back window in days."
+        },
+        "whylimit.contextWarnK": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Conversation length (thousand tokens) where WhyLimit starts warning (yellow). **0 = automatic**: 100, lowered to half of the point where Claude auto-compacts if your model compacts earlier (learned from your history). Every turn re-reads the whole conversation, so this is about cost: a bigger context window never raises it. Set a number to override, e.g. `60`."
+        },
+        "whylimit.contextAlertK": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Conversation length (thousand tokens) treated as too long (red, alert, `/compact` suggestion). **0 = automatic**: 150, lowered to 75% of the auto-compaction point if your model compacts earlier. Set a number to override, e.g. `90`. Always kept at least 10k above the yellow threshold."
+        },
+        "whylimit.scope": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "all"
+          ],
+          "default": "workspace",
+          "description": "Analyze only the current workspace's sessions, or all projects."
+        },
+        "whylimit.extraDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra folders to read, each a copy of another machine's `~/.claude/projects` (for example synced through a cloud folder or `rsync`). They count toward usage, trends and quota, but never drive the status bar. Projects are matched by folder name. `~` is expanded."
+        },
+        "whylimit.language": {
+          "type": "string",
+          "enum": [
+            "vi",
+            "en"
+          ],
+          "default": "en",
+          "description": "Language of the panel and messages."
+        },
+        "whylimit.routineSkills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "create-commit",
+            "create-pull-request",
+            "sync-docs",
+            "build-release",
+            "commit",
+            "commit-push-pr"
+          ],
+          "description": "Skills treated as routine work (commits, PRs, docs) for the model-by-work-type check."
+        },
+        "whylimit.exportSessionTitles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include session titles in exported reports (hidden by default for privacy)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "eslint .",
+    "vscode:prepublish": "npm run lint && npm test",
+    "test:integration": "node test/integration/run.js",
+    "install-local": "node scripts/install-local.js",
+    "uninstall-local": "node scripts/install-local.js --uninstall",
+    "package": "node -e \"require('fs').mkdirSync('build',{recursive:true})\" && npx --yes @vscode/vsce package --allow-missing-repository --out build/"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.15.0",
+    "globals": "17.14.0"
+  }
+}

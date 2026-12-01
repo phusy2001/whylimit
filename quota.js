@@ -1,0 +1,117 @@
+'use strict';
+// Quota estimation (pure functions, no VS Code dependency).
+//
+// Inputs:
+//  - times: [[t, cost], ...] for every request (all projects), from analyze({ keepTimes: true })
+//  - calib: calibration points, newest last:
+//      { t, kind: 'auto' | 'manual', week: { pct, resetsAt|null } | null, five: { pct, resetsAt } | null }
+//    'auto' points come from Claude Code's cached real utilization; 'manual' from /usage typed by the user.
+//
+// Each point with a known % turns into a budget estimate: cost inside that limit's window up to t,
+// divided by the %. Several points give a median budget and a spread (how much they disagree).
+// The current % is the latest real % plus usage since then, or usage in the window / budget.
+const HOUR = 3600e3;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const FIVE = 5 * HOUR;
+const MIN_PCT = 5;      // points below this % are too noisy to estimate a budget from
+const MAX_POINTS = 8;   // most recent points used for the budget
+
+/** Prefix sums over request costs so any [a, b) window sums in O(log n). */
+function costIndex(times) {
+  const s = [...(times || [])].sort((a, b) => a[0] - b[0]);
+  const ts = s.map((x) => x[0]);
+  const pre = [0];
+  for (const x of s) pre.push(pre[pre.length - 1] + x[1]);
+  const lower = (v) => { let lo = 0, hi = ts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ts[m] < v) lo = m + 1; else hi = m; } return lo; };
+  return {
+    first: ts.length ? ts[0] : null,
+    sum: (a, b) => (b <= a ? 0 : pre[lower(b)] - pre[lower(a)]),
+  };
+}
+
+const median = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+
+/**
+ * Budget for one limit from calibration points.
+ * windowOf(point) returns [start, end] of the limit window that the point's % refers to.
+ */
+function budgetFrom(points, idx, windowOf) {
+  const est = [];
+  for (const p of points.slice(-MAX_POINTS * 3)) {
+    const w = windowOf(p);
+    if (!w || p.pct < MIN_PCT) continue;
+    if (idx.first == null || idx.first > w[0] + HOUR) continue; // history doesn't cover the window
+    const used = idx.sum(w[0], w[1]);
+    if (used > 0) est.push(used / (p.pct / 100));
+  }
+  const last = est.slice(-MAX_POINTS);
+  if (!last.length) return null;
+  const b = median(last);
+  const spread = last.length >= 3 ? (100 * (Math.max(...last) - Math.min(...last))) / 2 / b : null;
+  return { budget: b, n: last.length, spread };
+}
+
+/**
+ * {
+ *   five: { realPct, fetchedAt, resetsAt, livePct, estimated, budget, n, spread } | null,
+ *   week: { realPct, fetchedAt, resetsAt, livePct, estimated, budget, n, spread, todayPct, safePct, daysLeft } | null,
+ *   lastCalibration, source: 'auto' | 'manual' | null
+ * }
+ * livePct = best estimate of the % used right now. `estimated` = livePct includes usage after the last real figure.
+ */
+function estimateQuota({ times, calib = [], now = Date.now(), midnight }) {
+  const idx = costIndex(times);
+  const pts = [...calib].sort((a, b) => a.t - b.t);
+  const weekPts = pts.filter((p) => p.week).map((p) => ({ t: p.t, pct: p.week.pct, resetsAt: p.week.resetsAt, kind: p.kind }));
+  const fivePts = pts.filter((p) => p.five && p.five.resetsAt).map((p) => ({ t: p.t, pct: p.five.pct, resetsAt: p.five.resetsAt }));
+
+  // Fixed window ending at the reset time when known; otherwise a rolling 7 days (manual points).
+  const wb = budgetFrom(weekPts, idx, (p) => [p.resetsAt ? p.resetsAt - WEEK : p.t - WEEK, p.t]);
+  const fb = budgetFrom(fivePts, idx, (p) => [p.resetsAt - FIVE, p.t]);
+
+  const live = (last, period, b) => {
+    if (!last) return null;
+    const fetchedAt = last.t;
+    let start, realPct = null, resetsAt = last.resetsAt || null;
+    if (resetsAt && now >= resetsAt) {
+      // The window reset after the last real figure: count from the reset.
+      while (now >= resetsAt + period) resetsAt += period;
+      start = resetsAt; resetsAt += period;
+      return { realPct, fetchedAt, resetsAt, livePct: b ? (100 * idx.sum(start, now)) / b.budget : null, estimated: true, ...(b || {}) };
+    }
+    realPct = last.pct;
+    if (!resetsAt) { // manual point: rolling window
+      return { realPct, fetchedAt, resetsAt, livePct: b ? (100 * idx.sum(now - period, now)) / b.budget : realPct, estimated: !!b, ...(b || {}) };
+    }
+    const since = b ? (100 * idx.sum(last.t, now)) / b.budget : 0;
+    return { realPct, fetchedAt, resetsAt, livePct: realPct + since, estimated: since >= 0.5, ...(b || {}) };
+  };
+
+  const five = live(fivePts[fivePts.length - 1], FIVE, fb);
+  const week = live(weekPts[weekPts.length - 1], WEEK, wb);
+  if (week && wb) {
+    const md = midnight != null ? midnight : new Date(new Date(now).setHours(0, 0, 0, 0)).getTime();
+    week.todayPct = (100 * idx.sum(md, now)) / wb.budget;
+    week.safePct = 100 / 7;
+    const perDay = (100 * idx.sum(now - WEEK, now)) / wb.budget / 7;
+    week.daysLeft = week.livePct >= 100 ? 0 : perDay > 0 ? (100 - week.livePct) / perDay : null;
+  }
+  const lastPt = pts[pts.length - 1] || null;
+  return { five, week, lastCalibration: lastPt ? lastPt.t : null, source: lastPt ? lastPt.kind : null };
+}
+
+/** Add an automatic point from Claude Code's cached utilization, if it is new. Returns the new list or null. */
+function ingestAuto(calib, util, now = Date.now()) {
+  if (!util || !util.fetchedAt) return null;
+  if (calib.some((p) => p.kind === 'auto' && p.t === util.fetchedAt)) return null;
+  const next = [...calib, { t: util.fetchedAt, kind: 'auto', week: util.week || null, five: util.five || null }];
+  return prune(next, now);
+}
+
+/** Keep the last 30 days, at most 200 points. */
+function prune(calib, now = Date.now()) {
+  return calib.filter((p) => now - p.t < 30 * DAY).sort((a, b) => a.t - b.t).slice(-200);
+}
+
+module.exports = { estimateQuota, ingestAuto, prune, costIndex, FIVE, WEEK };
