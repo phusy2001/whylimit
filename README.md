@@ -6,7 +6,7 @@ A VS Code extension that answers: **"What is contributing to my limits usage, an
 
 It reads the history Claude Code already keeps on your machine, explains where your usage goes in plain language, shows how close you are to the 5-hour and weekly limits, compares it with your own past, and gives actions you can paste into Claude. **No network calls, no runtime dependencies.**
 
-![WhyLimit overview](docs/screenshots/overview.png)
+![WhyLimit overview](https://raw.githubusercontent.com/phusy2001/whylimit/main/docs/screenshots/overview.png)
 
 ## Features
 
