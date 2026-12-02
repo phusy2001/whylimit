@@ -4,6 +4,7 @@ import { common } from './common';
 import { pc, models, n0, kRange, k1, short, ES_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
 import type { FormatInfo } from '../types';
+const list = (m: string[]) => models(m, (n) => ` y ${n} más`);
 const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (mayor diferencia: ${x.worst.join(', ')})` : '');
 export const es: Texts = {
   ...common, lang: 'es',
@@ -136,15 +137,15 @@ export const es: Texts = {
   guardConfirmBtn: 'Activar', guardInstalled: 'Hook de aviso activado. Surte efecto en las sesiones nuevas de Claude Code.', guardRemoved: 'Hook de aviso desactivado.',
   guardBadSettings: 'No se pudo interpretar ~/.claude/settings.json. No se cambió nada.',
   guardNoNode: 'No se encontró el comando "node", así que el hook de aviso no podría ejecutarse. Instala Node.js (nodejs.org) y actívalo de nuevo. No se cambió nada.',
-  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
+  // Messages take the quoted facts (FormatInfo); `formatDiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
     transcripts: () => 'Parece que Claude Code cambió el formato de sus transcripciones: a la mayoría de las respuestas recientes les faltan los campos de uso que WhyLimit necesita. Los números de abajo pueden ser incorrectos hasta que se actualice WhyLimit.',
     claudeJson: () => 'Parece que Claude Code cambió ~/.claude.json: ya no están la tabla de precios, las cifras de límites ni la lista de proyectos que lee WhyLimit. WhyLimit usa precios fijos y estima los límites a partir del historial.',
     priceTable: () => 'La tabla de precios de ~/.claude.json falta o está vacía, así que los costes usan precios fijos (o precios deducidos de los totales de Claude Code) y pueden no ser exactos.',
-    priceFallback: (x) => `El ${pc(x.fallbackShare)}% del coste usa precios fijos de reserva porque ${models(x.models)} no está en la tabla de precios de Claude Code. Esa parte es una estimación.`,
+    priceFallback: (x) => `El ${pc(x.fallbackShare)}% del coste usa precios fijos de reserva porque ${list(x.models)} ${x.models.length > 1 ? 'no están' : 'no está'} en la tabla de precios de Claude Code. Esa parte es una estimación.`,
     reconcileTokens: (x) => `Los tokens que cuenta WhyLimit difieren un ${pc(x.tokenGap)}% de los totales de Claude Code${worst(x)}. Puede que el formato de las transcripciones haya cambiado, así que los números de abajo pueden ser incorrectos.`,
-    reconcileCost: (x) => `Los tokens coinciden con los totales de Claude Code, pero el coste difiere un ${pc(x.costGap)}%${worst(x)}. Puede que los precios hayan cambiado.${x.fastShare > 0 ? ` El ${pc(x.fastShare)}% de las respuestas no se ejecutó en velocidad estándar (p. ej., modo rápido), que podría tener otro precio.` : ''}`,
-    unknownCost: (x) => `Ni siquiera Claude Code conoce el precio de ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'un modelo que usaste'}, así que el coste de ese modelo es una estimación.`,
+    reconcileCost: (x) => `Los tokens se parecen a los totales de Claude Code, pero el coste difiere un ${pc(x.costGap)}%${worst(x)}. Puede que los precios hayan cambiado.${x.fastShare > 0 ? ` El ${pc(x.fastShare)}% de las respuestas no se ejecutó en velocidad estándar (p. ej., modo rápido), que podría tener otro precio.` : ''}`,
+    unknownCost: (x) => `Ni siquiera Claude Code conoce el precio de ${x.unknownCostModels.length ? list(x.unknownCostModels) : 'un modelo que usaste'}, así que el coste de ${x.unknownCostModels.length > 1 ? 'esos modelos' : 'ese modelo'} es una estimación.`,
   },
   formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `campos de uso desconocidos: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Trabajo repetido',

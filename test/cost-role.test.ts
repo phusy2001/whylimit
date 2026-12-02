@@ -35,20 +35,25 @@ test('costMode: signed in with a live quota, signed in without, and no account',
 });
 
 test('reconcileNote: needs 3 sessions and a gap under 15%; N is the rounded gap', () => {
+  const note = (x: { sessions: number; costGap: number; theirCost: number; tokenGap?: number }) => reconcileNote({ tokenGap: 0, ...x });
   assert.equal(reconcileNote(null), null);
   assert.equal(reconcileNote(undefined), null);
-  assert.equal(reconcileNote({ sessions: 2, costGap: 0.01, theirCost: 5 }), null, 'too few sessions');
-  assert.equal(reconcileNote({ sessions: 0, costGap: 0, theirCost: 5 }), null);
-  assert.equal(reconcileNote({ sessions: 3, costGap: 0, theirCost: 5 }), 0);
-  assert.equal(reconcileNote({ sessions: 3, costGap: 0.07, theirCost: 5 }), 7);
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.144, theirCost: 5 }), 14);
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.1499, theirCost: 5 }), 15, 'rounds up to 15 but is still under the limit');
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.15, theirCost: 5 }), null, 'boundary: 0.15 is not within');
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.4, theirCost: 5 }), null);
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.02, theirCost: 0.5 }), null, 'too little spend to compare (same minimum as the warnings)');
-  assert.equal(reconcileNote({ sessions: 9, costGap: 0.02, theirCost: 1 }), 2, 'boundary: $1 is enough');
-  assert.equal(reconcileNote({ sessions: 9, costGap: -0.05, theirCost: 5 }), 5, 'sign does not matter');
-  assert.equal(reconcileNote({ sessions: 9, costGap: NaN, theirCost: 5 }), null);
+  assert.equal(note({ sessions: 2, costGap: 0.01, theirCost: 5 }), null, 'too few sessions');
+  assert.equal(note({ sessions: 0, costGap: 0, theirCost: 5 }), null);
+  assert.equal(note({ sessions: 3, costGap: 0, theirCost: 5 }), 0);
+  assert.equal(note({ sessions: 3, costGap: 0.07, theirCost: 5 }), 7);
+  assert.equal(note({ sessions: 9, costGap: 0.144, theirCost: 5 }), 14);
+  assert.equal(note({ sessions: 9, costGap: 0.1499, theirCost: 5 }), 15, 'rounds up to 15 but is still under the limit');
+  assert.equal(note({ sessions: 9, costGap: 0.15, theirCost: 5 }), null, 'boundary: 0.15 is not within');
+  assert.equal(note({ sessions: 9, costGap: 0.4, theirCost: 5 }), null);
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 0.5 }), null, 'too little spend to compare (same minimum as the warnings)');
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 1 }), 2, 'boundary: $1 is enough');
+  assert.equal(note({ sessions: 9, costGap: -0.05, theirCost: 5 }), 5, 'sign does not matter');
+  assert.equal(note({ sessions: 9, costGap: NaN, theirCost: 5 }), null);
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 5, tokenGap: 0.149 }), 2, 'a small token gap is fine');
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 5, tokenGap: 0.15 }), null, 'tokens off by the warning limit: the cost gap says nothing about prices');
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 5, tokenGap: 0.6 }), null);
+  assert.equal(note({ sessions: 9, costGap: 0.02, theirCost: 5, tokenGap: NaN }), null);
 });
 
 test('costParts / quotaHeadline: per mode, in every language, match note for API keys only', () => {

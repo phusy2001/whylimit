@@ -4,6 +4,7 @@ import { common } from './common';
 import { pc, models, n0, kRange, k1, short, VI_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
 import type { FormatInfo } from '../types';
+const list = (m: string[]) => models(m, (n) => ` và ${n} mô hình khác`);
 const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (lệch nhiều nhất: ${x.worst.join(', ')})` : '');
 export const vi: Texts = {
   ...common, lang: 'vi',
@@ -140,15 +141,15 @@ export const vi: Texts = {
   guardConfirmBtn: 'Bật', guardInstalled: 'Đã bật hook nhắc nhở. Có hiệu lực ở phiên Claude Code mới.', guardRemoved: 'Đã tắt hook nhắc nhở.',
   guardBadSettings: 'Không đọc được ~/.claude/settings.json (JSON lỗi). Không thay đổi gì.',
   guardNoNode: 'Không tìm thấy lệnh "node" trên máy nên hook nhắc nhở sẽ không chạy được. Hãy cài Node.js (nodejs.org) rồi bật lại. Không thay đổi gì.',
-  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
+  // Messages take the quoted facts (FormatInfo); `formatDiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
     transcripts: () => 'Có vẻ Claude Code đã đổi cách ghi lịch sử: phần lớn câu trả lời gần đây thiếu thông tin mức dùng mà WhyLimit cần. Các con số bên dưới có thể sai cho đến khi WhyLimit được cập nhật.',
     claudeJson: () => 'Có vẻ Claude Code đã đổi file ~/.claude.json: không còn bảng giá, số liệu hạn mức hay danh sách dự án mà WhyLimit đọc. WhyLimit đang dùng giá cố định và ước tính hạn mức từ lịch sử.',
     priceTable: () => 'Bảng giá trong ~/.claude.json bị thiếu hoặc trống, nên chi phí được tính theo giá cố định (hoặc giá suy ra từ tổng của chính Claude Code) và có thể lệch.',
-    priceFallback: (x) => `${pc(x.fallbackShare)}% chi phí được tính theo giá cố định dự phòng vì ${models(x.models)} không có trong bảng giá của Claude Code. Phần chi phí này chỉ là ước tính.`,
+    priceFallback: (x) => `${pc(x.fallbackShare)}% chi phí được tính theo giá cố định dự phòng vì ${x.models.length > 1 ? 'các mô hình ' : ''}${list(x.models)} không có trong bảng giá của Claude Code. Phần chi phí này chỉ là ước tính.`,
     reconcileTokens: (x) => `Số token WhyLimit đếm được lệch ${pc(x.tokenGap)}% so với tổng của chính Claude Code${worst(x)}. Có thể Claude Code đã đổi định dạng lịch sử, nên các con số bên dưới có thể sai.`,
-    reconcileCost: (x) => `Số token khớp với tổng của Claude Code, nhưng chi phí lệch ${pc(x.costGap)}%${worst(x)}. Có thể giá đã thay đổi.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% câu trả lời không chạy ở tốc độ tiêu chuẩn (ví dụ chế độ nhanh), có thể được tính giá khác.` : ''}`,
-    unknownCost: (x) => `Chính Claude Code cũng không biết giá của ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'một model bạn đã dùng'}, nên chi phí của model đó chỉ là ước tính.`,
+    reconcileCost: (x) => `Số token gần với tổng của Claude Code, nhưng chi phí lệch ${pc(x.costGap)}%${worst(x)}. Có thể giá đã thay đổi.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% câu trả lời không chạy ở tốc độ tiêu chuẩn (ví dụ chế độ nhanh), có thể được tính giá khác.` : ''}`,
+    unknownCost: (x) => `Chính Claude Code cũng không biết giá của ${x.unknownCostModels.length ? list(x.unknownCostModels) : 'một mô hình bạn đã dùng'}, nên chi phí của ${x.unknownCostModels.length > 1 ? 'các mô hình đó' : 'mô hình đó'} chỉ là ước tính.`,
   },
   formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `trường usage lạ: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Việc bị lặp lại',

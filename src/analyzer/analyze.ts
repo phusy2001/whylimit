@@ -6,10 +6,10 @@
 import * as fs from 'fs';
 import { DAY } from '../constants';
 import { tiers, setDerived } from './pricing';
-import { keepLast, reconcile, unknownCost } from './coststate';
+import { keepLast, settle, reconcile, unknownCost } from './coststate';
 import { limitsFor } from './limits';
 import { ROUTINE_SKILLS } from './classify';
-import { loadFile } from './parse';
+import { loadFile, MAX_DAYS } from './parse';
 import { projectFiles, projectOf } from './roots';
 import { makeSink, costRequests, sessOf } from './requests';
 import { attributeGrowth } from './attribution';
@@ -45,12 +45,19 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
 
   // Read every transcript first: Claude Code's cost-state in them sets the prices of models the table lacks,
   // and all prices must be known before the first request is costed (so the result never depends on file order).
+  // Those prices come from every transcript the loader keeps (the last MAX_DAYS days), not just the window's, so the
+  // current period, the previous one and the quota's 14 days price a model alike.
   const loaded: { f: string; F: TranscriptFile }[] = [];
   const states: Map<string, CostState> = new Map();
+  const forPrices: Map<string, CostState> = new Map();
+  const priceSince = now - MAX_DAYS * DAY;
   for (const f of projectFiles(projectFilter)) {
     let st; try { st = fs.statSync(f); } catch { continue; }
-    if (st.mtimeMs < since) continue;
+    const inWindow = st.mtimeMs >= since;
+    if (!inWindow && st.mtimeMs < priceSince) continue;
     const F = loadFile(f, st.mtimeMs);
+    for (const c of F.costStates) keepLast(forPrices, c);
+    if (!inWindow) continue;
     loaded.push({ f, F });
     for (const c of F.costStates) keepLast(states, c);
     const fm = R.format;
@@ -60,7 +67,8 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
     // Replies older than the load limit are missing: those sessions cannot be compared with Claude Code's totals.
     if (F.dropped) for (const sid of new Set([...F.costStates.map((c) => c.session), ...F.reqs.map((r) => r.session)])) if (sid) sessOf(S, sid).partial = true;
   }
-  setDerived([...states.values()]);
+  const usable = settle(states.values());
+  setDerived([...settle(forPrices.values()).values()]);
 
   for (const { f, F } of loaded) {
     const sink = makeSink(R, R.lite ? projectOf(f) : '');
@@ -85,8 +93,8 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
   const fb = bySource(S.srcCost.fallback);
   R.priceFallback = { ...fb, share: R.total > 0 ? fb.cost / R.total : 0 };
   R.priceDerived = bySource(S.srcCost.derived);
-  R.reconcile = reconcile(states, S.sess);
-  R.unknownCost = unknownCost(states.values(), (sid) => Object.keys(S.sess.get(sid)?.models || {}).length > 0);
+  R.reconcile = reconcile(usable, S.sess);
+  R.unknownCost = unknownCost(usable.values(), (sid) => Object.keys(S.sess.get(sid)?.models || {}).length > 0);
   R.sessions = Object.keys(R.sessionInfo).length;
   // Labels in the UI use the thresholds of the model that cost the most in this period.
   const top = Object.entries(R.modelCost).sort((a, b) => b[1] - a[1])[0];
