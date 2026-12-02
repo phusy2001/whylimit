@@ -42,7 +42,7 @@ function sessionTail(file: string, mtimeMs: number, size: number): SessionTail |
   const buf = Buffer.alloc(len);
   const fd = fs.openSync(file, 'r');
   try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
-  const lines = buf.toString('utf8').split('\n');
+  const lines = buf.toString('utf8').replace(/^\uFEFF/, '').split('\n'); // a byte-order mark only when the tail is the whole file
   let switched = null; let title = '';
   for (const l of lines) if (lineIs(l, 'title')) { try { title = JSON.parse(l).aiTitle || title; } catch { /* partial */ } }
   const base = { ageMs: Date.now() - mtimeMs, title, sid: path.basename(file, '.jsonl'), file };

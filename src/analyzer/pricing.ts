@@ -3,11 +3,15 @@
 
 // Fallback $ per million tokens (Sonnet-like), times a per-family multiplier.
 import { readClaudeState } from '../claude-state';
-import type { ModelPrice, Price, Usage } from '../types';
+import type { CostState, ModelPrice, Price, TokenSplit, Usage } from '../types';
 const FALLBACK = { in: 3, cw5: 3.75, cw1h: 6, cr: 0.3, out: 15 };
 const FALLBACK_MULT: Record<string, number> = { haiku: 1 / 3, sonnet: 1, opus: 5 / 3, fable: 5 / 3 };
 const FAMILIES = Object.keys(FALLBACK_MULT);
 let priceStamp: number | null = null;
+// Model id -> scale of the fallback ratios, solved from Claude Code's own cost-state (see setDerived). `derivedKey` says when it changed.
+let derived: Map<string, number> = new Map();
+let derivedKey = '';
+let derivedGen = 0, priceGen = 0;
 const priceCache: Map<string, ModelPrice> = new Map();
 /**
  * Per-token prices {in, cw5, cw1h, cr, out, source} for a model id.
@@ -15,7 +19,7 @@ const priceCache: Map<string, ModelPrice> = new Map();
  */
 function priceOf(model: string | null | undefined): ModelPrice {
   const S = readClaudeState();
-  if (S.stamp !== priceStamp) { priceStamp = S.stamp; priceCache.clear(); }
+  if (S.stamp !== priceStamp || priceGen !== derivedGen) { priceStamp = S.stamp; priceGen = derivedGen; priceCache.clear(); }
   const key = model || '';
   const hit = priceCache.get(key);
   if (hit) return hit;
@@ -28,11 +32,46 @@ function priceOf(model: string | null | undefined): ModelPrice {
   let p: ModelPrice;
   if (id) p = { ...S.prices[id], source: 'table' };
   else {
-    const k = ((fam ? FALLBACK_MULT[fam] : 0) || 1) / 1e6;
-    p = { in: FALLBACK.in * k, cw5: FALLBACK.cw5 * k, cw1h: FALLBACK.cw1h * k, cr: FALLBACK.cr * k, out: FALLBACK.out * k, source: 'fallback' };
+    // Not in the table: keep the fallback's ratios between token types and use the scale Claude Code's own
+    // cost-state implies for this exact model; with no such record, the family's fixed multiplier.
+    const dk = derived.get(m);
+    const k = (dk ?? ((fam ? FALLBACK_MULT[fam] : 0) || 1)) / 1e6;
+    p = { in: FALLBACK.in * k, cw5: FALLBACK.cw5 * k, cw1h: FALLBACK.cw1h * k, cr: FALLBACK.cr * k, out: FALLBACK.out * k, source: dk == null ? 'fallback' : 'derived' };
   }
   priceCache.set(key, p);
   return p;
+}
+
+/** Tokens of one model in a cost-state weighted by the fallback's ratios, in $ at scale 1 (price-independent "size"). */
+const weigh = (t: TokenSplit) => (t.in * FALLBACK.in + t.out * FALLBACK.out + t.cr * FALLBACK.cr + t.cw5 * FALLBACK.cw5 + t.cw1h * FALLBACK.cw1h) / 1e6;
+/** One reply's tokens split the way a price is. */
+const splitOf = (u: Usage): TokenSplit => {
+  const cwAll = u.cache_creation_input_tokens || 0;
+  const cw1h = Math.min(cwAll, (u.cache_creation && u.cache_creation.ephemeral_1h_input_tokens) || 0);
+  return { in: u.input_tokens || 0, out: u.output_tokens || 0, cr: u.cache_read_input_tokens || 0, cw5: cwAll - cw1h, cw1h };
+};
+
+/**
+ * Registers the prices Claude Code's cost-state implies for models the table lacks: one scale per model,
+ * the median over sessions of costUSD / weighted tokens. Called once per analysis BEFORE any request is priced,
+ * and the median ignores order, so a cost never depends on which transcript was read first.
+ */
+function setDerived(states: CostState[]) {
+  const samples: Record<string, number[]> = {};
+  for (const st of states) {
+    for (const [model, u] of Object.entries(st.models)) {
+      const w = weigh(u);
+      if (u.cost > 0 && w > 0) (samples[model.toLowerCase()] ||= []).push(u.cost / w);
+    }
+  }
+  const next = new Map<string, number>();
+  for (const [m, a] of Object.entries(samples)) {
+    a.sort((x, y) => x - y);
+    next.set(m, a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2);
+  }
+  const key = [...next].sort((x, y) => (x[0] < y[0] ? -1 : 1)).join(';');
+  if (key === derivedKey) return;
+  derived = next; derivedKey = key; derivedGen++;
 }
 
 const family = (m: string | null | undefined) => { m = (m || '').toLowerCase(); return FAMILIES.find((k) => m.includes(k)) || m || 'unknown'; };
@@ -83,4 +122,4 @@ function parts(u: Usage, P: Price) {
   };
 }
 
-export { FALLBACK, priceOf, parts, family, modelLabel, tiers };
+export { FALLBACK, priceOf, parts, family, modelLabel, tiers, setDerived, weigh, splitOf };

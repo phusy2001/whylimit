@@ -59,13 +59,16 @@ All text lives in TypeScript, not JSON, because many strings are functions that 
 
 **Add a language**
 
-1. Copy `src/i18n/en.ts` to `src/i18n/<code>.ts` and translate it. Keep the technical term as a small note, as the other files do.
+1. Copy `src/i18n/en.ts` to `src/i18n/<code>.ts` and translate it, using the wording in [`docs/i18n-glossary.md`](docs/i18n-glossary.md) and its style rules. Keep the technical term as a small note, as the other files do.
 2. In `src/i18n/index.ts`, import it and add it to `LANGS`. The key is the value of the `whylimit.language` setting (for example `de` or `pt-BR`).
 3. In `package.json`, add the key to the `whylimit.language` `enum` and a matching line to `enumDescriptions`.
 4. Run `npm run check`. The i18n and render tests loop over `LANGS`, so the new language is checked automatically, including for any `undefined` or `NaN` in the output.
-5. Add a line to `CHANGELOG.md` and mention in the pull request whether a native speaker wrote or reviewed it.
+5. Add a column for the new language to both tables in `docs/i18n-glossary.md` (`test/glossary.test.ts` fails until you do) and add its style rules.
+6. Add a line to `CHANGELOG.md` and mention in the pull request whether a native speaker wrote or reviewed it.
 
-**Fix a translation**: edit the string in that language's file and open a pull request. No other file needs to change.
+**Fix a translation**: edit the string in that language's file and open a pull request. Check [`docs/i18n-glossary.md`](docs/i18n-glossary.md) first: it lists the chosen word for each recurring term (session, limit, compact, model...), the terms that stay in English (`Claude Code`, `/usage`, `/compact`...) and the style rules per language. Only `vi.ts` was written by a native speaker; `ja.ts`, `zh.ts` and `es.ts` are machine-translated, so wording fixes from native speakers are very welcome.
+
+**Propose a wording change** that affects a term used in many places (for example "limit" or "session"): open an issue or pull request that changes the glossary row and updates every matching string in that language's file in the same change. Questions that need a native reader go in the glossary's "To review by native speakers" section. `test/glossary.test.ts` checks that the glossary has a column for every language and that keep-in-English terms are not translated.
 
 ## Pull requests
 

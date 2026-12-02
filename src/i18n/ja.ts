@@ -1,8 +1,10 @@
 // Japanese texts. Keep the same keys as the other languages (test/i18n.test.ts checks it).
 
 import { common } from './common';
-import { n0, kRange, k1, short, JA_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
+import { pc, models, n0, kRange, k1, short, JA_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
+import type { FormatInfo } from '../types';
+const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? `（差が大きい順: ${x.worst.join('、')}）` : '');
 export const ja: Texts = {
   ...common, lang: 'ja',
   sub: (r, days, where) => `${where}、${days === 1 ? '過去24時間' : `過去${days}日間`}：会話 ${r.sessions.toLocaleString('ja-JP')} 件 · Claude の返信 ${r.requests.toLocaleString('ja-JP')} 件`,
@@ -77,9 +79,14 @@ export const ja: Texts = {
   quotaSource: '実測値は Claude Code が Anthropic から取得してこのマシンにキャッシュしたものです。WhyLimit は変更があるたびに再読み込みします。「その後の使用量を加算」は WhyLimit の推定です。',
   quotaSpread: (b) => `精度：${b.n} 件の比較で約 ±${n0(b.spread)}% の差があります。`,
   quotaFew: (n) => `実測値との比較はまだ ${n} 件のみです。時間とともに推定精度が上がります。`,
+  quotaUnseen: (u, weekly) => `このコンピューターでは説明できない分：${weekly ? '週間' : '5時間'}の実測値のうち約 ${n0(u.pct)} ポイント（${n0(100 * u.share)}%）。考えられる原因：claude.ai、他のコンピューター、推定誤差。${u.low ? '信頼度は低めです：比較結果のばらつきが大きいためです。' : ''}`,
   quotaStale: (d) => `${d} 日間、新しい数値がありません。精度を上げるため、Claude Code で /usage を実行して再入力してください。`,
   pace: (q) => `今日：上限の ${n0(q.todayPct)}% · 安定ペース：1日あたり約 ${n0(q.safePct)}%。` + (q.todayPct > q.safePct ? ' 今日は安定ペースより速く消費しています。' : ' 安全なペースの範囲内です。'),
   quotaOff: '上限の数値はまだありません。Claude Code で /usage を一度実行すると、WhyLimit が自動で取得します。それでも表示されない場合は、下のボタンを押して見えた % を入力してください。',
+  quotaHeadline: (f, w) => `上限の使用状況：${f ? `5時間 ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `週間 ${n0(w.livePct)}%` : ''}`,
+  costLabel: { quota: 'API価格換算', equivalent: 'API価格換算', api: 'API費用の推定' },
+  costTip: { equivalent: 'ここでの費用と割合は、このコンピューターのトランスクリプトから API 価格で推定した値で、請求額ではありません。プランでは、実際の上限は 5時間と週間の上限です。何が使用量を押し上げているかを比べるためのものです。', api: 'このコンピューターのトランスクリプトから API 価格で推定した値です。API キーでは使った分だけ支払うため実際の費用ですが、請求額とは差が出ることがあります。' },
+  costMatch: (n) => `Claude Code 自身の推定との差は ${n}% 以内です。`,
   quotaApiKey: 'このコンピューターの Claude Code は Claude アカウントにサインインしていないため、API キーを使っていると思われます。その場合、5時間や週間の上限はなく、従量課金となり、WhyLimit が表示するコストは実際の金額です。サインインしている場合は、Claude Code で /usage を一度実行してください。',
   btnCalibrate: '/usage の % を入力', btnRecalibrate: '/usage の % を入力',
   secSessions: 'コストの高いセッション',
@@ -129,10 +136,17 @@ export const ja: Texts = {
   guardConfirmBtn: '有効にする', guardInstalled: 'リマインダーフックを有効にしました。新しい Claude Code セッションから反映されます。', guardRemoved: 'リマインダーフックを無効にしました。',
   guardBadSettings: '~/.claude/settings.json を解析できませんでした。何も変更していません。',
   guardNoNode: '"node" コマンドが見つからないため、リマインダーフックを実行できませんでした。Node.js（nodejs.org）をインストールしてから、もう一度有効にしてください。何も変更していません。',
+  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
-    transcripts: 'Claude Code がトランスクリプトの形式を変更したようです。最近の返信の大半に、WhyLimit が必要とする使用量フィールドがありません。WhyLimit が更新されるまで、以下の数値は正しくない可能性があります。',
-    claudeJson: 'Claude Code が ~/.claude.json を変更したようです。WhyLimit が読み取る価格表、上限の数値、プロジェクト一覧が見つかりません。WhyLimit は固定の価格を使い、履歴から上限を推定しています。',
+    transcripts: () => 'Claude Code がトランスクリプトの形式を変更したようです。最近の返信の大半に、WhyLimit が必要とする使用量フィールドがありません。WhyLimit が更新されるまで、以下の数値は正しくない可能性があります。',
+    claudeJson: () => 'Claude Code が ~/.claude.json を変更したようです。WhyLimit が読み取る価格表、上限の数値、プロジェクト一覧が見つかりません。WhyLimit は固定の価格を使い、履歴から上限を推定しています。',
+    priceTable: () => '~/.claude.json の価格表が見つからないか空のため、コストは固定の価格（または Claude Code 自身の合計から割り出した価格）で計算されており、ずれている可能性があります。',
+    priceFallback: (x) => `${models(x.models)} が Claude Code の価格表にないため、コストの ${pc(x.fallbackShare)}% は固定の代替価格で計算されています。この分は推定値です。`,
+    reconcileTokens: (x) => `WhyLimit が数えたトークン数が Claude Code 自身の合計と ${pc(x.tokenGap)}% 異なります${worst(x)}。トランスクリプトの形式が変わった可能性があり、以下の数値は正しくない可能性があります。`,
+    reconcileCost: (x) => `トークン数は Claude Code 自身の合計と一致していますが、コストが ${pc(x.costGap)}% 異なります${worst(x)}。価格が変わった可能性があります。${x.fastShare > 0 ? ` 返信の ${pc(x.fastShare)}% は標準速度ではなく（例：高速モード）、価格が異なる場合があります。` : ''}`,
+    unknownCost: (x) => `Claude Code 自身も ${x.unknownCostModels.length ? models(x.unknownCostModels) : '使用したモデル'} の価格を把握していないため、そのモデルのコストは推定値です。`,
   },
+  formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `未知の usage フィールド: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `（${a.join('、')}）` : ''; },
   secRepeats: '繰り返された作業',
   repeatsIntro: '1つのセッション内で、同じファイルの読み込みや同じコマンドの実行が何度も行われたものです。編集後の再読み込みは普通ですが、繰り返しが多い場合は確認する価値があります。',
   repeatRow: (x) => `${x.kind === 'read' ? '読み込み' : '実行'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count} 回 · 余分に約 ${k1(x.tokens)} token · セッション「${x.title || '無題'}」`,
@@ -206,6 +220,7 @@ export const ja: Texts = {
     tipSessions: (n) => `${n} 件のセッションが実行中です（ステータスバーには最も長いものを表示）：`,
     tipSession: (s) => `• ${s.title || s.sid.slice(0, 8)}: ${Math.round(s.ctx / 1000)}k${s.model ? ` · ${String(s.model).replace(/^claude-/, '')}` : ''}`,
     tipQuota: (f, w) => `上限：${f ? `5時間 約${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `週間 約${n0(w.livePct)}%` : ''}。`,
+    tipUnseen: (u, weekly) => `このコンピューターでは説明できない分（${weekly ? '週間' : '5時間'}）：約 ${n0(u.pct)} ポイント（${n0(100 * u.share)}%）· claude.ai、他のコンピューター、推定誤差${u.low ? ' · 信頼度低' : ''}。`,
     alert: (k) => `現在の会話は ${k}k token です。次のターンごとにコストが増えます。/compact するか、新しいセッションへの引き継ぎを検討してください。`,
     alertBtn: '/compact をコピー', alertHandoff: '引き継ぎメモをコピー',
     spikeAlert: (x) => `今日の使用量は、最近の通常の日の約 ${n0(x)} 倍です。`,

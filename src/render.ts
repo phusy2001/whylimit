@@ -2,10 +2,11 @@
 // Single source of truth for the version shown in the panel footer (same as the Extensions view).
 import { version as VERSION } from '../package.json';
 import { MIN_REQUESTS, actionKey, actionServer } from './report';
-import { isLive, isPaced } from './quota';
-import { actionText, metricText, LANGS } from './i18n';
+import { isLive, isPaced, shownUnseen } from './quota';
+import { actionText, metricText, formatMessages, LANGS } from './i18n';
 import { CSS, CLIENT_JS } from './ui/assets';
 import { markdown } from './ui/markdown';
+import { costParts, quotaHeadline } from './costmode';
 import type { Chart, HistoryState, Limits, Quota, Report, SessionInfo, Texts, ViewModel } from './types';
 /** HTML-escapes any value. */
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -63,8 +64,13 @@ function tabOverview({ R, rep, t, state }: ViewModel) {
   const sessions = rep.topSessions.slice(0, 3).map((s) => `<div class="srow">${esc(t.sessionRow(s))}</div>`).join('');
   const drv = rep.drivers.slice(0, 9).map((d) => `<tr><td>${esc(t.driver(d.id))}</td><td>${d.share.toFixed(1)}%</td><td>${d.avgK}k</td><td>${d.events}</td><td>${d.carried}</td></tr>`).join('');
 
+  // Signed in with a real quota: that % is what limits you, so it comes first.
+  const qh = quotaHeadline(rep, t);
+  const hot = isLive(rep.quota?.five) && rep.quota.five.livePct >= 80 || isLive(rep.quota?.week) && rep.quota.week.livePct >= 85;
+  const qHead = qh ? `<div class="headline ${hot ? 'bad' : 'ok'}"><div class="big">${esc(qh)}</div></div>` : '';
+
   return `
-<div class="headline ${h.healthy ? 'ok' : 'bad'}"><div class="big">${esc(headline)}</div>${savingLine}</div>
+${qHead}<div class="headline ${h.healthy ? 'ok' : 'bad'}"><div class="big">${esc(headline)}</div>${savingLine}</div>
 <h2>${t.secActions}</h2>${actions}
 <h2>${t.secHealth}</h2><div class="cards">${cards}</div>
 <h2>${t.secQuota}</h2>${quota}
@@ -211,6 +217,8 @@ function quotaSection(rep: Report, t: Texts) {
   let out = `<h3>${t.five.title}</h3>`;
   if (isLive(Q.five)) {
     out += `<p>${esc(t.fiveOn(Q.five))}</p>${bar(Q.five.livePct, 80)}`;
+    const u5 = shownUnseen(Q.five);
+    if (u5) out += `<p class="muted small2">${esc(t.quotaUnseen(u5, false))}</p>`;
     if (f && f.enough && f.current) out += `<p class="muted small2">${esc(t.five.used(f.current))}</p>`;
   } else if (f) { // no real figure: compare with the user's own past blocks
     const c = f.current;
@@ -230,6 +238,8 @@ function quotaSection(rep: Report, t: Texts) {
   if (isLive(w)) {
     out += `<p>${esc(t.quotaOn(w))}</p>${bar(w.livePct, 85)}`;
     if (isPaced(w)) out += `<p class="${w.todayPct > w.safePct ? 'warnText' : ''}">${esc(t.pace(w))}</p>`;
+    const uw = shownUnseen(w);
+    if (uw) out += `<p class="muted small2">${esc(t.quotaUnseen(uw, true))}</p>`;
     const b = w.n ? w : Q.five;
     if (b && b.n != null && b.n >= 3 && b.spread != null) out += `<p class="muted small2">${esc(t.quotaSpread({ n: b.n, spread: b.spread }))}</p>`;
     else if (b && b.n) out += `<p class="muted small2">${esc(t.quotaFew(b.n))}</p>`;
@@ -294,8 +304,10 @@ function html(ctx: ViewModel&{ scope: string }) {
   const tabs: ('overview'|'culprits'|'sessions'|'progress')[] = ['overview', 'culprits', 'sessions', 'progress'];
   const where = scope === 'workspace' && projectName ? projectName : t.scopeAll;
   // Claude Code changed a format WhyLimit reads: say so instead of showing silently wrong numbers.
-  const fmt = (rep.formatIssues || []).map((k) => `<div class="headline"><div>${esc(t.formatIssue[k])}</div></div>`).join('');
-  const body = `${top}${controls}<p class="muted summary">${esc(t.sub(rep, days, where))}</p>${fmt}
+  const fmt = formatMessages(rep, t).map((m) => `<div class="headline"><div>${esc(m)}</div></div>`).join('');
+  const cp = costParts(rep, t);
+  const costNote = `<p class="muted small2 costnote" title="${esc(cp.tip)}"><b>${esc(cp.label)}</b> · ${esc(cp.tip)}${cp.match ? ' ' + esc(cp.match) : ''}</p>`;
+  const body = `${top}${controls}<p class="muted summary">${esc(t.sub(rep, days, where))}</p>${costNote}${fmt}
 <nav class="tabs">${tabs.map((k) => `<button data-tab="${k}">${t.tabs[k]}</button>`).join('')}</nav>
 <section data-panel="overview">${tabOverview(ctx)}</section>
 <section data-panel="culprits">${tabCulprits(ctx)}</section>
