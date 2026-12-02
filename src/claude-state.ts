@@ -3,14 +3,14 @@
 //  - ~/.claude.json  cachedUsageUtilization    : real % of the 5-hour and weekly limits, as last fetched
 //  - ~/.claude.json  projects[path].disabled*  : MCP servers turned off per project (via /mcp)
 //  - ~/.claude/settings.json cleanupPeriodDays : how long transcripts are kept (Claude Code default: 30)
-// Results are cached by file modification time. Account identifiers are never kept.
+// Results are cached by file modification time and size (a rewrite within one timestamp tick, common on Windows, still changes the size). Account identifiers are never kept.
 
 import * as fs from 'fs';
 import { CLAUDE_JSON, SETTINGS } from './paths';
 import type { ClaudeState, Price, UsageWindow } from './types';
 const DEFAULT_RETENTION_DAYS = 30;
 
-let cache: { mtimeMs: number; value: ClaudeState | null } = { mtimeMs: -1, value: null };
+let cache: { mtimeMs: number; size: number; value: ClaudeState | null } = { mtimeMs: -1, size: -1, value: null };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) ? v : null);
 
@@ -40,7 +40,7 @@ function toWindow(w: Record<string, any> | null | undefined): UsageWindow | null
  */
 function readClaudeState(): ClaudeState {
   let st; try { st = fs.statSync(CLAUDE_JSON); } catch { return { stamp: 0, prices: {}, util: null, mcpDisabled: {}, known: false, signedIn: null }; }
-  if (cache.value && cache.mtimeMs === st.mtimeMs) return cache.value;
+  if (cache.value && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.value;
   let d: Record<string, any> = {}; try { const x = JSON.parse(fs.readFileSync(CLAUDE_JSON, 'utf8')); if (x && typeof x === 'object' && !Array.isArray(x)) d = x; } catch { /* keep empty */ }
   const prices: Record<string, Price> = {};
   for (const [model, e] of Object.entries<any>(d.additionalModelCostsCache || {})) {
@@ -63,7 +63,7 @@ function readClaudeState(): ClaudeState {
   // which has no 5-hour or weekly limit. Only the presence of the account record is read.
   const signedIn = !!(d.oauthAccount && typeof d.oauthAccount === 'object');
   const value: ClaudeState = { stamp: st.mtimeMs, prices, util, mcpDisabled, known, signedIn };
-  cache = { mtimeMs: st.mtimeMs, value };
+  cache = { mtimeMs: st.mtimeMs, size: st.size, value };
   return value;
 }
 
