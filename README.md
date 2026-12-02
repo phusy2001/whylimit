@@ -71,7 +71,7 @@ This downloads Microsoft's official packaging tool (`@vscode/vsce`) the first ti
 
 **Develop:** open this folder in VS Code and press **F5** to start an Extension Development Host with WhyLimit loaded.
 
-**Lint:** run `npm install` once (development tools only; nothing is added to the `.vsix`), then `npm run lint`. `npm run package` runs the lint and the unit tests first and stops if either fails.
+**Checks:** run `npm install` once (development tools only; nothing is added to the `.vsix`), then `npm run check`: ESLint, the TypeScript check and the unit tests in one go (each also runs alone as `npm run lint`, `typecheck`, `test`). `npm run coverage` prints which lines the unit tests reach. `npm run package` runs `check` first and stops if it fails, and GitHub Actions (`.github/workflows/ci.yml`) runs `check` and the build on every push and pull request.
 
 **Version:** set only in `package.json`. The Extensions view and the bottom of the WhyLimit panel both read it from there. Changes per version are listed in `CHANGELOG.md`, which VS Code also shows in the extension's *Changelog* tab.
 
@@ -433,7 +433,8 @@ From `~/.claude.json` WhyLimit reads only the price table and the cached limit f
 | `scripts/build.ts` | `npm run build` / `watch`: esbuild bundle into `dist/` (what the `.vsix` ships) |
 | `tsconfig.json` | `npm run typecheck`: TypeScript checks `src`, `test` and `scripts` in `strict` mode, emits nothing |
 | `scripts/install-local.ts` | `npm run install-local` / `uninstall-local`: link and register this folder in VS Code |
-| `eslint.config.js` | Lint rules for `npm run lint` (ESLint recommended plus a few strict ones; typescript-eslint for `.ts`) |
+| `eslint.config.ts` | Lint rules for `npm run lint` (ESLint recommended plus a few strict ones; typescript-eslint for `.ts`, no `!` non-null assertions outside tests) |
+| `.github/workflows/ci.yml` | CI: `npm run check` and `npm run build` on push and pull requests |
 | `test/` | Unit tests and the fake-transcript builder they use; `test/integration/` runs WhyLimit inside a real VS Code |
 
 **Data source.** WhyLimit reads `~/.claude/projects/<project>/*.jsonl` (plus any `whylimit.extraDirs`), including `subagents/`, and never loads data older than 60 days. It uses these fields and records:
@@ -455,7 +456,7 @@ cd ~/.claude/tools/whylimit
 npm test
 ```
 
-**Unit tests** use Node's built-in test runner (Node 18 or newer) and a temporary fake home folder with generated transcripts, so they never read or change your real `~/.claude`. They cover pricing (1-hour cache, thinking, fallback), compaction counting, daily summaries matching the full analysis, learned and manual thresholds, quota estimates and resets, 5-hour blocks, history storage, extra data folders, transcript retention, `/model` switches, parallel sessions with their own thresholds, "done" detection (marker, wording, MCP settings), before/after sample sizes, and the format check.
+**Unit tests** use Node's built-in test runner (Node 18 or newer) and a temporary fake home folder with generated transcripts, so they never read or change your real `~/.claude`. They cover pricing (1-hour cache, thinking, fallback), compaction counting, daily summaries matching the full analysis, learned and manual thresholds, quota estimates and resets, 5-hour blocks, history storage, extra data folders, transcript retention, `/model` switches, parallel sessions with their own thresholds, "done" detection (marker, wording, MCP settings), before/after sample sizes, and the format check. They also render the whole panel (all four tabs, both languages, 1/7/30 days, with and without a project) and the Markdown export from a rich fake history, and fail if any text contains `undefined` or `NaN`.
 
 **Integration test** (macOS, installed VS Code):
 

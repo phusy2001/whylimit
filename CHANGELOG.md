@@ -2,13 +2,20 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.2] - 2026-12-02
+
+No change to what the extension shows or does: this release is about maintainability. Analysis results, the panel HTML and the Markdown export were compared with the previous build on real data and match.
 
 ### Changed
 
-- **Source is TypeScript.** Everything in `src/`, `test/` and `scripts/` is `.ts` (the webview script `src/ui/client.js` and `eslint.config.js` stay JavaScript). Behaviour is unchanged: analysis results, the panel HTML and the Markdown export were compared with the previous JavaScript build on real data.
-- **Strict TypeScript.** `tsc` runs with `strict: true` (null checks included). Suggestions are now a union by kind, the 5-hour block and the quota windows have narrower types, and health cards are a union by kind (`MetricOf<'bigModel'>`, …), shared guards (`isLive`, `isPaced`, `actionKey`) replace scattered `x && x.y` checks.
-- **Development:** tests run through `tsx` (`npm test`), `npm run typecheck` runs `tsc` over everything, and the esbuild bundle (`npm run build`) is what the `.vsix` ships.
+- **Source is TypeScript.** Everything in `src/`, `test/`, `scripts/` and the ESLint config is `.ts`; only the webview script `src/ui/client.js` stays JavaScript, because it runs in the browser.
+- **Strict TypeScript.** `tsc` runs with `strict: true` (null checks included). Suggestions and health cards are unions by kind, the 5-hour block and the quota windows have narrower types, shared guards (`isLive`, `isPaced`, `actionKey`) replace scattered `x && x.y` checks, and `vi` and `en` must both satisfy one `Texts` interface, so a missing or extra text is a compile error. No `!` non-null assertions are left in `src/` (ESLint enforces it).
+- **Smaller modules.** All sources live in `src/`. `analyzer.js` is split into `src/analyzer/` (14 files), `i18n.js` into `src/i18n/`, settings and reminder-hook logic into `settings.ts`, and shared paths and constants into `paths.ts` and `constants.ts`. `extension.ts` is now a thin entry point; the VS Code side is split into classes in `src/ext/`: `EngineClient`, `Store`, `Insights`, `Commands`, `Panel`, `StatusBar`, `Notices`.
+- **Development:** esbuild bundles the extension, the worker and the hook into `dist/` (that is what the `.vsix` ships); tests and scripts run through `tsx`. `npm run check` runs lint, typecheck and tests together, `npm run coverage` shows test coverage, and `npm run package` runs `check` first. A GitHub Actions workflow runs `check` and the build on every push and pull request. `tsconfig.json` uses bundler module resolution (the old `node10` setting is deprecated in TypeScript 6).
+
+### Added
+
+- **More tests** (31 to 40): the whole panel (every tab, both languages, 1/7/30 days, project and all projects, drill-down, tracked suggestions, quota), the Markdown export, and every quota and suggestion text in both languages. Line coverage of the unit tests went from 81% to 97%.
 
 ## [1.1.1] - 2026-12-02
 
