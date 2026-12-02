@@ -22,9 +22,9 @@
     "color": "#1f2937",
     "theme": "dark"
   },
-  "version": "1.2.1",
+  "version": "1.2.2",
   "license": "MIT",
-  "author": "Nguyen Ngoc Phu Sy",
+  "author": "phusy2001",
   "repository": {
     "type": "git",
     "url": "https://github.com/phusy2001/whylimit.git"

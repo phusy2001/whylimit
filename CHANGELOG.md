@@ -2,6 +2,12 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-02
+
+### Fixed
+
+- The README screenshot now loads on the extension page in VS Code: it links directly to `raw.githubusercontent.com` instead of a `github.com/.../raw/HEAD/...` URL that redirects.
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed
