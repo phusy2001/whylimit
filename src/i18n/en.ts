@@ -1,8 +1,10 @@
 // English texts. Keep the same keys as the other language (test/i18n.test.js checks it).
 
 import { common } from './common';
-import { n0, kRange, k1, short, EN_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
+import { pc, models, n0, kRange, k1, short, EN_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
+import type { FormatInfo } from '../types';
+const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (largest: ${x.worst.join(', ')})` : '');
 export const en: Texts = {
   ...common, lang: 'en',
   sub: (r, days, where) => `${where}, ${days === 1 ? 'last 24 hours' : `last ${days} days`}: ${r.sessions.toLocaleString('en-US')} conversations · ${r.requests.toLocaleString('en-US')} Claude replies`,
@@ -77,9 +79,14 @@ export const en: Texts = {
   quotaSource: 'The real figure is what Claude Code fetched from Anthropic and cached on this machine; WhyLimit re-reads it whenever it changes. "Plus usage since" is WhyLimit\'s estimate.',
   quotaSpread: (b) => `Accuracy: ${b.n} comparisons differ by about ±${n0(b.spread)}%.`,
   quotaFew: (n) => `Only ${n} comparison(s) with real figures so far; the estimate improves over time.`,
+  quotaUnseen: (u, weekly) => `Not explained by this computer: about ${n0(u.pct)} points of the real ${weekly ? 'weekly' : '5-hour'} figure (${n0(100 * u.share)}%). Possible causes: claude.ai, other computers, or estimation error.${u.low ? ' Low confidence: the comparisons disagree a lot.' : ''}`,
   quotaStale: (d) => `No new figure for ${d} days: run /usage in Claude Code and enter it again for better accuracy.`,
   pace: (q) => `Today: ${n0(q.todayPct)}% of quota · steady pace: ~${n0(q.safePct)}%/day.` + (q.todayPct > q.safePct ? ' Today is running faster than a steady pace.' : ' Within a safe pace.'),
   quotaOff: 'No limit figures yet. Run /usage in Claude Code once and WhyLimit picks them up by itself. If they still don’t appear, press the button below and type the % you saw.',
+  quotaHeadline: (f, w) => `Your limits: ${f ? `5-hour ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `weekly ${n0(w.livePct)}%` : ''}`,
+  costLabel: { quota: 'API-price equivalent', equivalent: 'API-price equivalent', api: 'Estimated API cost' },
+  costTip: { equivalent: 'Costs and shares here are estimated from local transcripts at API prices. They are not your bill: on a plan, your real limit is the 5-hour and weekly quota. They are for comparing what drives your usage.', api: 'Estimated from local transcripts at API prices. With an API key you pay per use, so this is real money, but it may differ from your invoice.' },
+  costMatch: (n) => `Within ${n}% of Claude Code's own estimate.`,
   quotaApiKey: 'Claude Code on this computer is not signed in to a Claude account, so it probably uses an API key. Then there is no 5-hour or weekly limit: you pay per use, and the costs WhyLimit shows are real money. If you are signed in, run /usage in Claude Code once.',
   btnCalibrate: 'Enter % from /usage', btnRecalibrate: 'Enter % from /usage',
   secSessions: 'Costliest sessions',
@@ -129,10 +136,17 @@ export const en: Texts = {
   guardConfirmBtn: 'Enable', guardInstalled: 'Reminder hook enabled. Takes effect in new Claude Code sessions.', guardRemoved: 'Reminder hook disabled.',
   guardBadSettings: 'Could not parse ~/.claude/settings.json. Nothing was changed.',
   guardNoNode: 'The "node" command was not found, so the reminder hook could not run. Install Node.js (nodejs.org) and enable it again. Nothing was changed.',
+  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
-    transcripts: 'Claude Code seems to have changed its transcript format: most recent replies lack the usage fields WhyLimit needs. The numbers below may be wrong until WhyLimit is updated.',
-    claudeJson: 'Claude Code seems to have changed ~/.claude.json: the price table, limit figures and project list WhyLimit reads are gone. WhyLimit is using fixed prices and estimating limits from history.',
+    transcripts: () => 'Claude Code seems to have changed its transcript format: most recent replies lack the usage fields WhyLimit needs. The numbers below may be wrong until WhyLimit is updated.',
+    claudeJson: () => 'Claude Code seems to have changed ~/.claude.json: the price table, limit figures and project list WhyLimit reads are gone. WhyLimit is using fixed prices and estimating limits from history.',
+    priceTable: () => 'The price table in ~/.claude.json is missing or empty, so costs use fixed prices (or prices implied by Claude Code\'s own totals) and may be off.',
+    priceFallback: (x) => `${pc(x.fallbackShare)}% of the cost is priced with fixed fallback prices because ${models(x.models)} is not in Claude Code's price table. Those costs are estimates.`,
+    reconcileTokens: (x) => `WhyLimit's token counts differ from Claude Code's own totals by ${pc(x.tokenGap)}%${worst(x)}. The transcript format may have changed, so the numbers below may be wrong.`,
+    reconcileCost: (x) => `Token counts match Claude Code's own totals, but the cost differs by ${pc(x.costGap)}%${worst(x)}. Prices may have changed.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% of replies did not run in standard speed (e.g. fast mode), which may be priced differently.` : ''}`,
+    unknownCost: (x) => `Claude Code itself has no price for ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'a model you used'}, so the cost of that model is an estimate.`,
   },
+  formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `unknown usage fields: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Repeated work',
   repeatsIntro: 'The same file read, or the same command run, many times in one session. Re-reading after an edit is normal; many repeats are worth a look.',
   repeatRow: (x) => `${x.kind === 'read' ? 'Read' : 'Ran'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count}× · ~${k1(x.tokens)} extra tokens · session "${x.title || 'untitled'}"`,
@@ -206,6 +220,7 @@ export const en: Texts = {
     tipSessions: (n) => `${n} sessions running (the status bar shows the longest):`,
     tipSession: (s) => `• ${s.title || s.sid.slice(0, 8)}: ${Math.round(s.ctx / 1000)}k${s.model ? ` · ${String(s.model).replace(/^claude-/, '')}` : ''}`,
     tipQuota: (f, w) => `Limits: ${f ? `5-hour ~${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `weekly ~${n0(w.livePct)}%` : ''}.`,
+    tipUnseen: (u, weekly) => `Not explained by this computer (${weekly ? 'weekly' : '5-hour'}): ~${n0(u.pct)} points (${n0(100 * u.share)}%) · claude.ai, other computers or estimation error${u.low ? ' · low confidence' : ''}.`,
     alert: (k) => `The current conversation is ${k}k tokens — every next turn costs more. Consider /compact, or hand off to a new session.`,
     alertBtn: 'Copy /compact', alertHandoff: 'Copy hand-off',
     spikeAlert: (x) => `Today's usage is about ${n0(x)}× a typical recent day.`,

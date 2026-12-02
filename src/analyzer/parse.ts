@@ -6,10 +6,14 @@ import { DAY } from '../constants';
 import { IMAGE_CHARS } from './util';
 import { toolDetail } from './tools';
 import { splitBaseline } from './baseline';
-import type { Compact, Prompt, Req, TranscriptFile, Usage } from '../types';
+import { toCostState, keepLast } from './coststate';
+import type { Compact, CostState, Prompt, Req, TranscriptFile, Usage } from '../types';
 
 /** A reply while its transcript is being read: `usage` is still missing until a record carries it. */
 type PendingReq = Omit<Req, 'usage'> & { usage: Usage | null };
+// The keys of message.usage WhyLimit knows (Claude Code 2.1.x). A new one may mean a new kind of tokens or pricing; they are counted, not guessed at.
+const KNOWN_USAGE_KEYS = new Set(['cache_creation', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'fallback_credit', 'inference_geo', 'input_tokens', 'iterations', 'output_tokens', 'output_tokens_details', 'server_tool_use', 'service_tier', 'speed']);
+const newerVersion = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 const MAX_DAYS = 60;  // never load older than this
 const cache: Map<string, TranscriptFile> = new Map();
 function resultChars(content: any) {
@@ -32,12 +36,14 @@ function forEachLine(file: string, fn: (line: string) => void) {
   const fd = fs.openSync(file, 'r');
   const buf = Buffer.allocUnsafe(CHUNK);
   const dec = new StringDecoder('utf8'); // keeps multi-byte characters split across chunks intact
-  let rest = '';
+  let rest = '', first = true;
   try {
     for (;;) {
       const n = fs.readSync(fd, buf, 0, CHUNK, null);
       if (!n) break;
-      const text = rest + dec.write(buf.subarray(0, n));
+      let text = rest + dec.write(buf.subarray(0, n));
+      // A byte-order mark (some Windows editors and tools write one) would make the first record unparsable.
+      if (first) { first = false; if (text.charCodeAt(0) === 0xfeff) text = text.slice(1); }
       let start = 0; let nl;
       while ((nl = text.indexOf('\n', start)) !== -1) { fn(text.slice(start, nl)); start = nl + 1; }
       rest = text.slice(start);
@@ -53,6 +59,7 @@ function forEachLine(file: string, fn: (line: string) => void) {
 const PATTERNS = {
   compact: /"subtype"\s*:\s*"compact_boundary"/,
   title: /^\{\s*"type"\s*:\s*"ai-title"/,
+  costState: /^\{\s*"type"\s*:\s*"cost-state"/,
   shape: /^\{\s*"type"\s*:\s*"api-request-shape"/,
   blob: /^\{\s*"type"\s*:\s*"api-request-blob"/,
   assistant: /"type"\s*:\s*"assistant"/,
@@ -61,10 +68,10 @@ const PATTERNS = {
   sidechain: /"isSidechain"\s*:\s*true/,
 };
 const EXACT: Record<keyof typeof PATTERNS, string> = {
-  compact: '"subtype":"compact_boundary"', title: '{"type":"ai-title"', shape: '{"type":"api-request-shape"', blob: '{"type":"api-request-blob"',
+  compact: '"subtype":"compact_boundary"', title: '{"type":"ai-title"', costState: '{"type":"cost-state"', shape: '{"type":"api-request-shape"', blob: '{"type":"api-request-blob"',
   assistant: '"type":"assistant"', toolResult: '"tool_result"', human: '"kind":"human"', sidechain: '"isSidechain":true',
 };
-const startsLike = new Set<keyof typeof PATTERNS>(['title', 'shape', 'blob']);
+const startsLike = new Set<keyof typeof PATTERNS>(['title', 'costState', 'shape', 'blob']);
 /** Is this raw line a record of that kind? (Cheap test, before any JSON.parse.) */
 function lineIs(line: string, k: keyof typeof PATTERNS, spaced = line.includes('": ')) {
   return spaced ? PATTERNS[k].test(line) : startsLike.has(k) ? line.startsWith(EXACT[k]) : line.includes(EXACT[k]);
@@ -80,7 +87,11 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
   const blobs: string[] = [];
   const prompts: Prompt[] = [];
   const compacts: Compact[] = [];
-  const fmt = { assistant: 0, usable: 0 }; // format check: assistant records vs. records with the usage fields WhyLimit needs
+  // format check: assistant records vs. records with the usage fields WhyLimit needs, the newest Claude Code version
+  // seen, usage keys WhyLimit does not know (key -> records) and records not in standard speed
+  const fmt = { assistant: 0, usable: 0, version: '', keys: {} as Record<string, number>, fast: 0 };
+  const states: Map<string, CostState> = new Map();
+  let dropped = 0;
   const minT = Date.now() - MAX_DAYS * DAY;
   const onLine = (line: string) => {
     if (!line) return;
@@ -94,6 +105,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
       } catch { /* ignore */ }
       return;
     }
+    if (is('costState')) { try { const st = toCostState(JSON.parse(line)); if (st) keepLast(states, st); } catch { /* ignore */ } return; }
     if (is('title')) { try { title = JSON.parse(line).aiTitle || title; } catch { /* ignore */ } return; }
     if (!firstAssistantSeen) {
       if (!shape && is('shape')) { try { shape = JSON.parse(line).shape; } catch { /* ignore */ } return; }
@@ -106,11 +118,17 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
       let d; try { d = JSON.parse(line); } catch { return; }
       if (d.type === 'assistant') fmt.assistant++;
       if (d.type !== 'assistant' || !d.timestamp || !d.message) return;
-      if (d.message.usage && typeof d.message.usage.output_tokens === 'number') fmt.usable++;
+      const mu = d.message.usage;
+      if (mu && typeof mu.output_tokens === 'number') fmt.usable++;
+      if (typeof d.version === 'string' && newerVersion(d.version, fmt.version)) fmt.version = d.version;
+      if (mu && typeof mu === 'object') {
+        for (const k of Object.keys(mu)) if (!KNOWN_USAGE_KEYS.has(k)) fmt.keys[k] = (fmt.keys[k] || 0) + 1;
+        if (typeof mu.speed === 'string' && mu.speed !== 'standard') fmt.fast++;
+      }
       firstAssistantSeen = true;
       if (d.gitBranch) branch = d.gitBranch; if (d.cwd) cwd = d.cwd;
       const t = Date.parse(d.timestamp);
-      if (!(t >= minT)) return; // also skips an unreadable timestamp (NaN)
+      if (!(t >= minT)) { dropped++; return; } // also skips an unreadable timestamp (NaN)
       const id = d.requestId || d.uuid;
       let r = reqs.get(id);
       if (!r) {
@@ -140,9 +158,9 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
       }
     }
   };
-  try { forEachLine(file, onLine); } catch { return { mtimeMs, reqs: [], results, title, prompts, branch, cwd, baseline: null, compacts, fmt: { assistant: 0, usable: 0 } }; }
+  try { forEachLine(file, onLine); } catch { return { mtimeMs, reqs: [], results, title, prompts, branch, cwd, baseline: null, compacts, fmt: { assistant: 0, usable: 0, version: '', keys: {}, fast: 0 }, dropped: 0, costStates: [] }; }
   const val = {
-    mtimeMs, title, branch, cwd, prompts: prompts.slice(-8), results, compacts, fmt,
+    mtimeMs, title, branch, cwd, prompts: prompts.slice(-8), results, compacts, fmt, dropped, costStates: [...states.values()],
     reqs: [...reqs.values()].filter((r): r is Req => !!r.usage).sort((a, b) => a.t - b.t),
     baseline: shape ? splitBaseline(shape, blobs) : null,
   };

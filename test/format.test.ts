@@ -88,7 +88,8 @@ test('an unknown model is priced with the fallback table, not skipped', () => {
   const R = analyze('-fmt-newmodel');
   assert.equal(R.requests, 1);
   assert.ok(R.total > 0);
-  assert.equal(R.priceSource, 'fallback', 'the report says the price is a fallback');
+  assert.deepEqual(R.priceFallback.models, ['claude-future-9']);
+  assert.equal(R.priceFallback.share, 1, 'all of this cost is priced with the fallback');
 });
 
 test('records without usage are noticed: the format check warns instead of showing an empty page', () => {

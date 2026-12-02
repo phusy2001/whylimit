@@ -34,3 +34,34 @@ jobs:
         with:
           name: whylimit-vsix
           path: build/*.vsix
+
+  integration:
+    # The extension inside a real VS Code (downloaded by @vscode/test-electron, see test/integration/run.ts),
+    # with a temporary home holding the newest test/fixtures/ folder. Stable on every OS, plus the oldest
+    # VS Code that package.json's engines.vscode allows.
+    name: integration (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        vscode: [stable]
+        include:
+          - os: ubuntu-latest
+            vscode: 1.85.0
+    env:
+      WHYLIMIT_IT_VSCODE: ${{ matrix.vscode }}
+      WHYLIMIT_IT_HOME: fixture
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Run integration tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:integration
+      - name: Run integration tests
+        if: runner.os != 'Linux'
+        run: npm run test:integration

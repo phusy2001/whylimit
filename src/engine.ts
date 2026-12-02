@@ -11,10 +11,11 @@ import * as A from './analyzer';
 import { buildReport, beforeAfter, detectSpike, fiveHourBlocks, actionKey, actionServer, RULE_MARKER } from './report';
 import { estimateQuota, ingestAuto } from './quota';
 import { readClaudeState, retention } from './claude-state';
+import { reconcileNote, GAP_MIN_SESSIONS, GAP_MIN_COST, GAP_WARN } from './costmode';
 import * as history from './history';
 import { DAY } from './constants';
 import * as P from './paths';
-import type { AnalysisResult, AppliedEntry, AppliedView, CalibPoint, ComputeInput, ComputeResult, ComputeState, Config, CostPoint, HistoryData, Level, MetricSource, Quota, Report, StatusResult } from './types';
+import type { AnalysisResult, AppliedEntry, AppliedView, CalibPoint, ComputeInput, ComputeResult, ComputeState, Config, CostPoint, FormatInfo, HistoryData, Level, MetricSource, Quota, Report, StatusResult } from './types';
 const LEARN_EVERY_MS = 30 * 60e3;
 // One window for both: a session written within it counts as running, and once nothing has been
 // written for this long the status bar goes idle. They must not drift apart.
@@ -133,18 +134,50 @@ function evaluateApplied(c: Pick<Config, 'scope'|'workspace'|'projectName'|'rout
 }
 
 // ---------------------------------------------------------------- format check
+const FALLBACK_WARN = 0.1, FALLBACK_MIN_COST = 1;   // warn when >= 10% of the cost was priced with fixed prices, once that is at least $1
+// GAP_MIN_COST (costmode.ts): warn too when our figures differ from Claude Code's by >= 15% (plain sessions already differ by 5-9% on real data) over enough sessions
+type FormatSource = { format?: Partial<AnalysisResult['format']> } & Partial<Pick<AnalysisResult, 'requests' | 'total' | 'priceFallback' | 'reconcile' | 'unknownCost'>>;
 /**
  * Problems that suggest Claude Code changed a format WhyLimit reads, so numbers may be wrong:
- * 'transcripts' = replies found but most lack the usage fields; 'claudeJson' = ~/.claude.json lacks every field used.
+ * 'transcripts' = replies found but most lack the usage fields; 'claudeJson' = ~/.claude.json lacks every field used;
+ * 'priceTable' = it is recognised but has no prices; 'priceFallback' = a real share of the cost uses fixed prices;
+ * 'reconcileTokens' = our token counts differ from Claude Code's own totals (a parsing problem);
+ * 'reconcileCost' = tokens agree but the cost does not (a price problem); 'unknownCost' = Claude Code itself has no price for a model.
  */
-function formatIssues(R: { format?: Partial<AnalysisResult['format']> }): string[] {
+function formatIssues(R: FormatSource): string[] {
   const out: string[] = [];
   const f = { assistant: 0, usable: 0, ...R.format };
   if (f.assistant >= 20 && f.usable / f.assistant < 0.5) out.push('transcripts');
   try {
-    if (fs.existsSync(P.CLAUDE_JSON) && !readClaudeState().known) out.push('claudeJson');
+    if (fs.existsSync(P.CLAUDE_JSON)) {
+      const S = readClaudeState();
+      if (!S.known) out.push('claudeJson');
+      else if (!Object.keys(S.prices).length && (R.requests || 0) > 0) out.push('priceTable');
+    }
   } catch { /* ignore */ }
+  const fb = R.priceFallback;
+  if (!out.includes('priceTable') && fb && fb.share >= FALLBACK_WARN && fb.cost >= FALLBACK_MIN_COST) out.push('priceFallback');
+  const rc = R.reconcile;
+  if (rc && rc.sessions >= GAP_MIN_SESSIONS && rc.theirCost >= GAP_MIN_COST) {
+    if (rc.tokenGap >= GAP_WARN) out.push('reconcileTokens'); else if (rc.costGap >= GAP_WARN) out.push('reconcileCost');
+  }
+  if (R.unknownCost && R.unknownCost.sessions > 0) out.push('unknownCost');
   return out;
+}
+
+/** What the format messages quote: the newest Claude Code version seen, the models and gaps involved, unknown usage keys. */
+function formatInfo(R: FormatSource): FormatInfo {
+  const f = R.format || {}; const rc = R.reconcile;
+  return {
+    version: f.version || '',
+    models: (R.priceFallback && R.priceFallback.models) || [],
+    fallbackShare: (R.priceFallback && R.priceFallback.share) || 0,
+    fastShare: f.usable ? (f.nonStandardSpeed || 0) / f.usable : 0,
+    tokenGap: rc ? rc.tokenGap : 0, costGap: rc ? rc.costGap : 0,
+    worst: rc ? rc.worst.map((x) => x[0]) : [],
+    unknownCostModels: (R.unknownCost && R.unknownCost.models) || [],
+    keys: Object.entries(f.unknownKeys || {}).sort((x, y) => y[1] - x[1]).slice(0, 5),
+  };
 }
 
 // ---------------------------------------------------------------- entry points
@@ -168,6 +201,8 @@ function compute(c0: Config, input: ComputeInput = {}): ComputeResult {
   try { rep.five = fiveHourBlocks(times); } catch { rep.five = null; }
   try { rep.spike = detectSpike(times); } catch { rep.spike = null; }
   rep.formatIssues = formatIssues(R);
+  rep.formatInfo = formatInfo(R);
+  rep.costGapPct = reconcileNote(R.reconcile);
   try { rep.signedIn = readClaudeState().signedIn; } catch { rep.signedIn = null; }
   rep.hasHistory = fellBack || !rep.empty || A.projectFiles('').length > 0;
   const added = detectDone(c, rep, R, input.applied, input.dismissed);
@@ -232,4 +267,4 @@ function updateHistory(c: Config) {
   return history.update({ analyze: A.analyze, retentionDays: retention().days }).added;
 }
 
-export { compute, status, handoff, welcome, lastWeekTotal, updateHistory, detectDone, formatIssues, projectFilter };
+export { compute, status, handoff, welcome, lastWeekTotal, updateHistory, detectDone, formatIssues, formatInfo, projectFilter };

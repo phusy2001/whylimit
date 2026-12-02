@@ -21,4 +21,8 @@ const nm = (x: string | string[] | null | undefined, dflt: string) => (Array.isA
 /** Time left until t, e.g. "2 giờ 10 phút" / "2 h 10 min". */
 const left = (t: number, h: string, m: string) => { const mins = Math.max(0, Math.round((t - Date.now()) / 60000)); const H = Math.floor(mins / 60); return H ? `${H} ${h} ${mins % 60} ${m}` : `${mins} ${m}`; };
 
-export { n0, kRange, k1, short, VI_WD, EN_WD, JA_WD, ZH_WD, ES_WD, wdhm, hm, exSkills, reviewHint, nm, left };
+/** Percent for the format messages; up to three model ids, comma separated. */
+const pc = (v: number) => Math.round(v * 100);
+const models = (m: string[]) => m.slice(0, 3).join(', ');
+
+export { pc, models, n0, kRange, k1, short, VI_WD, EN_WD, JA_WD, ZH_WD, ES_WD, wdhm, hm, exSkills, reviewHint, nm, left };

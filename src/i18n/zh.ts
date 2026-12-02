@@ -1,8 +1,10 @@
 // Simplified Chinese texts. Keep the same keys as the other languages (test/i18n.test.js checks it).
 
 import { common } from './common';
-import { n0, kRange, k1, short, ZH_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
+import { pc, models, n0, kRange, k1, short, ZH_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
+import type { FormatInfo } from '../types';
+const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? `（差距最大：${x.worst.join('、')}）` : '');
 export const zh: Texts = {
   ...common, lang: 'zh-CN',
   sub: (r, days, where) => `${where}，${days === 1 ? '最近 24 小时' : `最近 ${days} 天`}：${r.sessions.toLocaleString('zh-CN')} 个对话 · ${r.requests.toLocaleString('zh-CN')} 次 Claude 回复`,
@@ -64,7 +66,7 @@ export const zh: Texts = {
     time: (c) => `开始于 ${hm(c.start, 'zh-CN')}，重置于 ${hm(c.reset, 'zh-CN')}（还剩 ${left(c.reset, '小时', '分钟')}）。`,
     used: (c) => `已用过去 2 周内最重区块的 ${n0(c.ofPeak)}% · ${c.vsTypical >= 1.2 ? `为普通区块的 ${c.vsTypical.toFixed(1)} 倍` : c.vsTypical < 0.8 ? '低于普通区块' : '与普通区块相当'}。`,
     warn: '这个区块用量偏重：如果担心触达上限，请使用 /compact，或对简单工作改用更轻量的模型。',
-    notEnough: '历史数据还不够（至少需要 3 个五小时区块）才能比较。',
+    notEnough: '历史数据还不够（至少需要 3 个 5 小时区块）才能比较。',
     note: 'Claude 按 5 小时区块计算用量，区块从你的第一条消息开始。确切的上限并未公布，因此 WhyLimit 与你自己过去的区块进行比较（估算，所有项目）。',
   },
   quotaOn: (w) => `${w.realPct != null && !w.estimated ? `已用每周上限的 ${n0(w.livePct)}%（Claude Code 在 ${hm(w.fetchedAt, 'zh-CN')} 提供的真实数据）` : w.realPct != null ? `已用每周上限约 ${n0(w.livePct)}%（${hm(w.fetchedAt, 'zh-CN')} 的真实数据为 ${n0(w.realPct)}%，加上此后的用量）` : `已用每周上限约 ${n0(w.livePct)}%（估算，所有项目）`}${w.resetsAt ? ` · 重置于 ${wdhm(w.resetsAt, ZH_WD, 'zh-CN')}` : ''}。` +
@@ -77,9 +79,14 @@ export const zh: Texts = {
   quotaSource: '真实数据是 Claude Code 从 Anthropic 获取并缓存在本机的；它一有变化 WhyLimit 就会重新读取。“加上此后的用量”是 WhyLimit 的估算。',
   quotaSpread: (b) => `准确度：${b.n} 次对比的差异约为 ±${n0(b.spread)}%。`,
   quotaFew: (n) => `目前只有 ${n} 次与真实数据的对比；随着时间推移，估算会更准确。`,
+  quotaUnseen: (u, weekly) => `这台电脑无法解释的部分：${weekly ? '每周' : '5 小时'}真实数据中约有 ${n0(u.pct)} 个百分点（${n0(100 * u.share)}%）。可能原因：claude.ai、其他电脑或估算误差。${u.low ? '可信度较低：各次对比的差异很大。' : ''}`,
   quotaStale: (d) => `已 ${d} 天没有新数据：请在 Claude Code 中运行 /usage 并重新输入，以提高准确度。`,
   pace: (q) => `今天：额度的 ${n0(q.todayPct)}% · 平稳速度：约 ${n0(q.safePct)}%/天。` + (q.todayPct > q.safePct ? ' 今天的消耗快于平稳速度。' : ' 在安全速度之内。'),
   quotaOff: '还没有上限数据。在 Claude Code 中运行一次 /usage，WhyLimit 会自动读取。如果仍然没有出现，请点击下方按钮，输入你看到的百分比。',
+  quotaHeadline: (f, w) => `你的上限：${f ? `5 小时 ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `每周 ${n0(w.livePct)}%` : ''}`,
+  costLabel: { quota: 'API 价格等值', equivalent: 'API 价格等值', api: 'API 费用估算' },
+  costTip: { equivalent: '这里的费用和占比是根据本机的 transcript 按 API 价格估算的，并非你的账单：订阅套餐的真实限制是 5 小时和每周额度。它们只用来比较用量的来源。', api: '根据本机的 transcript 按 API 价格估算。使用 API key 按用量付费，所以这是真实的花费，但可能与账单略有出入。' },
+  costMatch: (n) => `与 Claude Code 自己的估算相差在 ${n}% 以内。`,
   quotaApiKey: '这台电脑上的 Claude Code 没有登录 Claude 账号，很可能使用的是 API key。这种情况下没有 5 小时或每周上限：按用量付费，WhyLimit 显示的费用就是真实的钱。如果你已登录，请在 Claude Code 中运行一次 /usage。',
   btnCalibrate: '输入 /usage 中的 %', btnRecalibrate: '输入 /usage 中的 %',
   secSessions: '最贵的会话',
@@ -129,10 +136,17 @@ export const zh: Texts = {
   guardConfirmBtn: '启用', guardInstalled: '提醒 hook 已启用。在新的 Claude Code 会话中生效。', guardRemoved: '提醒 hook 已停用。',
   guardBadSettings: '无法解析 ~/.claude/settings.json。未做任何更改。',
   guardNoNode: '找不到“node”命令，提醒 hook 无法运行。请安装 Node.js（nodejs.org）后再次启用。未做任何更改。',
+  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
-    transcripts: 'Claude Code 似乎更改了 transcript 格式：最近的大多数回复缺少 WhyLimit 所需的 usage 字段。在 WhyLimit 更新之前，下方的数字可能不准确。',
-    claudeJson: 'Claude Code 似乎更改了 ~/.claude.json：WhyLimit 读取的价格表、上限数据和项目列表都不见了。WhyLimit 正在使用固定价格，并根据历史记录估算上限。',
+    transcripts: () => 'Claude Code 似乎更改了 transcript 格式：最近的大多数回复缺少 WhyLimit 所需的 usage 字段。在 WhyLimit 更新之前，下方的数字可能不准确。',
+    claudeJson: () => 'Claude Code 似乎更改了 ~/.claude.json：WhyLimit 读取的价格表、上限数据和项目列表都不见了。WhyLimit 正在使用固定价格，并根据历史记录估算上限。',
+    priceTable: () => '~/.claude.json 中的价格表缺失或为空，因此费用按固定价格（或根据 Claude Code 自身总额推算的价格）计算，可能存在偏差。',
+    priceFallback: (x) => `由于 ${models(x.models)} 不在 Claude Code 的价格表中，${pc(x.fallbackShare)}% 的费用按固定的备用价格计算。这部分费用只是估算。`,
+    reconcileTokens: (x) => `WhyLimit 统计的 token 数与 Claude Code 自身的总数相差 ${pc(x.tokenGap)}%${worst(x)}。transcript 格式可能已更改，下方的数字可能不准确。`,
+    reconcileCost: (x) => `token 数与 Claude Code 自身的总数一致，但费用相差 ${pc(x.costGap)}%${worst(x)}。价格可能已更改。${x.fastShare > 0 ? ` 有 ${pc(x.fastShare)}% 的回复不是标准速度（例如快速模式），其定价可能不同。` : ''}`,
+    unknownCost: (x) => `Claude Code 自身也不知道${x.unknownCostModels.length ? ` ${models(x.unknownCostModels)} ` : '你所用模型'}的价格，因此该模型的费用只是估算。`,
   },
+  formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `未知的 usage 字段：${x.keys.map(([k, n]) => `${k} ×${n}`).join('、')}`].filter(Boolean); return a.length ? `（${a.join('；')}）` : ''; },
   secRepeats: '重复的工作',
   repeatsIntro: '在同一个会话中多次读取同一个文件，或多次运行同一条命令。编辑后再次读取是正常的；大量重复则值得留意。',
   repeatRow: (x) => `${x.kind === 'read' ? '读取' : '运行'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count} 次 · 约 ${k1(x.tokens)} 额外 token · 会话“${x.title || '无标题'}”`,
@@ -206,6 +220,7 @@ export const zh: Texts = {
     tipSessions: (n) => `${n} 个会话正在运行（状态栏显示最长的）：`,
     tipSession: (s) => `• ${s.title || s.sid.slice(0, 8)}: ${Math.round(s.ctx / 1000)}k${s.model ? ` · ${String(s.model).replace(/^claude-/, '')}` : ''}`,
     tipQuota: (f, w) => `上限：${f ? `5 小时约 ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `每周约 ${n0(w.livePct)}%` : ''}。`,
+    tipUnseen: (u, weekly) => `这台电脑无法解释的部分（${weekly ? '每周' : '5 小时'}）：约 ${n0(u.pct)} 个百分点（${n0(100 * u.share)}%）· claude.ai、其他电脑或估算误差${u.low ? ' · 可信度较低' : ''}。`,
     alert: (k) => `当前对话已有 ${k}k token —— 之后每一轮都会更贵。可以考虑 /compact，或交接到新会话。`,
     alertBtn: '复制 /compact', alertHandoff: '复制交接内容',
     spikeAlert: (x) => `今天的用量约为近期普通一天的 ${n0(x)} 倍。`,

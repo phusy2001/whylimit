@@ -2,6 +2,25 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Cross-check with Claude Code's own per-session cost record (`cost-state`): a warning when WhyLimit's tokens or costs drift more than 15% from it, and a middle price source (derived from it) for models missing from the price table.
+- Format warnings for a missing price table, for a large share of cost priced with fixed fallback prices, and for models whose price Claude Code itself does not know. Warnings carry the Claude Code version and any unknown usage fields. The markdown export now includes format warnings.
+- "Not explained by this computer": the part of the real 5-hour or weekly figure that local use does not account for (claude.ai, other computers, estimation error), once there are enough real figures.
+- Signed-in users see the real quota as the headline and costs labelled as an API-price equivalent; API-key users see an estimated API cost, with a note when it matches Claude Code's own estimate.
+- Glossary for translators (`docs/i18n-glossary.md`) and a script to anonymize a transcript into a test fixture (`scripts/anonymize-transcript.ts`).
+
+### Fixed
+
+- A UTF-8 byte-order mark at the start of a transcript dropped its first record (and a first-line session title).
+
+### Changed
+
+- CI runs the integration suite in a real VS Code (downloaded with `@vscode/test-electron`) on Linux, macOS and Windows, plus the oldest supported VS Code (1.85.0) on Linux, with a fixture home.
+- Tests: versioned fixtures of real record shapes, cross-platform cases (CRLF, BOM, Windows-style paths, non-ASCII home folder), end-to-end checks from engine to panel and export.
+
 ## [1.2.2] - 2026-12-02
 
 ### Fixed
