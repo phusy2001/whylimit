@@ -20,7 +20,7 @@ const minify = process.argv.includes('--minify');
 const inlineAssets = {
   name: 'inline-assets',
   setup(build) {
-    build.onLoad({ filter: /[\\/]ui[\\/]assets\.js$/ }, (args) => {
+    build.onLoad({ filter: /[\\/]ui[\\/]assets\.(js|ts)$/ }, (args) => {
       const dir = path.dirname(args.path);
       const read = (f) => JSON.stringify(fs.readFileSync(path.join(dir, f), 'utf8'));
       return {
@@ -32,9 +32,12 @@ const inlineAssets = {
   },
 };
 
+/** .ts when the file has been converted, .js otherwise. @param {string} base */
+const entry = (base) => (fs.existsSync(path.join(root, base + '.ts')) ? base + '.ts' : base + '.js');
+
 /** @type {import('esbuild').BuildOptions} */
 const options = {
-  entryPoints: { extension: 'src/extension.js', worker: 'src/worker.js', 'hooks/bash-guard': 'src/hooks/bash-guard.js' },
+  entryPoints: { extension: entry('src/extension'), worker: entry('src/worker'), 'hooks/bash-guard': entry('src/hooks/bash-guard') },
   outdir: path.join(root, 'dist'),
   absWorkingDir: root,
   bundle: true,

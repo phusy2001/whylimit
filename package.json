@@ -122,8 +122,8 @@
   "scripts": {
     "build": "node scripts/build.js",
     "watch": "node scripts/build.js --watch",
-    "test": "node --test test/*.test.js",
-    "typecheck": "tsc -p .",
+    "test": "node --import tsx --test test/*.test.js",
+    "typecheck": "tsc -p . && tsc -p tsconfig.strict.json",
     "lint": "eslint .",
     "vscode:prepublish": "npm run lint && npm run typecheck && npm test && node scripts/build.js --minify",
     "test:integration": "node scripts/build.js && node test/integration/run.js",
@@ -138,6 +138,8 @@
     "esbuild": "^0.25.5",
     "eslint": "10.15.0",
     "globals": "17.14.0",
-    "typescript": "^5.8.3"
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

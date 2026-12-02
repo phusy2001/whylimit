@@ -32,7 +32,7 @@ The panel is available in English (the default) and Vietnamese and is written fo
 
 ## Install and update
 
-WhyLimit is plain JavaScript with no dependencies and no build step. It requires VS Code 1.85 or newer.
+WhyLimit has no runtime dependencies. The source is TypeScript, bundled by esbuild into `dist/` (`npm run build`; `npm run install-local` does it for you, and after editing code `npm run watch` rebuilds on every save, then reload the window). It requires VS Code 1.85 or newer.
 
 **Install (local), one command:**
 
@@ -56,7 +56,7 @@ Options:
 
 **After a version bump:** run `npm run install-local` again, then reload. It renames the link and updates the registry.
 
-**By hand** (what the script does): `ln -s ~/.claude/tools/whylimit ~/.vscode/extensions/local.whylimit-<version>`, then add or update the `local.whylimit` entry in `extensions.json` (`version`, `location`, `relativeLocation`), and reload.
+**By hand** (what the script does; run `npm run build` first): `ln -s ~/.claude/tools/whylimit ~/.vscode/extensions/local.whylimit-<version>`, then add or update the `local.whylimit` entry in `extensions.json` (`version`, `location`, `relativeLocation`), and reload.
 
 **Update:** edit the files in `~/.claude/tools/whylimit` (or put a new copy there), then run **Developer: Reload Window** again. New or changed settings only appear in the Settings UI after a reload.
 
@@ -302,7 +302,7 @@ Changes apply immediately, without a reload.
 
 ## Reminder hook
 
-`src/hooks/bash-guard.js` (shipped as `dist/hooks/bash-guard.js`) is a Claude Code `PostToolUse` hook for the `Bash` tool.
+`src/hooks/bash-guard.ts` (shipped as `dist/hooks/bash-guard.js`) is a Claude Code `PostToolUse` hook for the `Bash` tool.
 
 - **When it fires:** a command prints more than `WHYLIMIT_BASH_LIMIT` characters (environment variable, default 20000, about 6k tokens).
 - **What it does:** it adds a short note for Claude (`additionalContext`) saying how large the output was and asking it to limit output on similar commands (`| tail -50`, `| head -50`, `grep`, a quiet flag).
@@ -414,24 +414,25 @@ From `~/.claude.json` WhyLimit reads only the price table and the cached limit f
 
 | File | Purpose |
 |---|---|
-| `src/analyzer/` | Transcript analysis, one concern per file: `parse.js` (reader, cached per file by modification time), `pricing.js`, `limits.js` (per-model thresholds, learning from auto-compactions), `requests.js` (bottom-up cost), `attribution.js` (top-down: who put the context there; commands, reads, repeats), `baseline.js` (start-up breakdown), `classify.js`, `tools.js`, `roots.js`, `session.js` (current conversation size, hand-off facts), `analyze.js` (puts it together); `index.js` keeps the public API |
-| `src/report.js` | Turns analyzer numbers into a language-neutral report: health cards, verdict, suggestions, culprits, trend, quota, usage chart data, 5-hour blocks, before/after measures |
-| `src/i18n/` | All user-facing text: `vi.js` and `en.js` (same keys; `test/i18n.test.js` fails when they drift apart), `common.js` for language-neutral entries, `helpers.js` for formatting |
-| `src/render.js` | The webview (header, four tabs, styles, client script) and the Markdown export |
-| `src/extension.js` | VS Code integration only: status bar and alert, panel and background refresh, commands, settings, stored state (comparison points, tracked suggestions), hook install, history retention, weekly digest |
-| `src/engine.js` | Everything that reads data, without VS Code: panel computation, status bar sessions, quota, "done" detection, before/after, format check, daily summaries |
-| `src/worker.js` | Runs `engine.js` on a background thread; the extension falls back to running it directly if a thread cannot start |
-| `src/claude-state.js` | Reads Claude Code's cached price table and limit figures from `~/.claude.json`, and `cleanupPeriodDays` from `~/.claude/settings.json` |
-| `src/quota.js` | Budget estimates from comparison points, live % for the 5-hour and weekly windows, pace (pure functions) |
-| `src/history.js` | Daily summaries in `~/.claude/whylimit/daily.json`: fill, merge, ranges, weekly totals |
-| `src/settings.js` | Claude Code's `settings.json`: add/remove the reminder hook (with backup), retention; no VS Code import |
-| `src/paths.js`, `src/constants.js` | Every `~/.claude` path in one place; shared time units and ranking |
-| `src/ui/` | The panel's stylesheet (`page.css`), browser script (`client.js`) and the Markdown export |
-| `src/hooks/bash-guard.js` | The reminder hook |
+| `src/analyzer/` | Transcript analysis, one concern per file: `parse.ts` (reader, cached per file by modification time), `pricing.ts`, `limits.ts` (per-model thresholds, learning from auto-compactions), `requests.ts` (bottom-up cost), `attribution.ts` (top-down: who put the context there; commands, reads, repeats), `baseline.ts` (start-up breakdown), `classify.ts`, `tools.ts`, `roots.ts`, `session.ts` (current conversation size, hand-off facts), `analyze.ts` (puts it together); `index.ts` keeps the public API |
+| `src/report.ts` | Turns analyzer numbers into a language-neutral report: health cards, verdict, suggestions, culprits, trend, quota, usage chart data, 5-hour blocks, before/after measures |
+| `src/i18n/` | All user-facing text: `vi.ts` and `en.ts` (same keys; `test/i18n.test.js` fails when they drift apart), `common.ts` for language-neutral entries, `helpers.ts` for formatting |
+| `src/render.ts` | The webview (header, four tabs, styles, client script) and the Markdown export |
+| `src/extension.ts` | VS Code integration only: status bar and alert, panel and background refresh, commands, settings, stored state (comparison points, tracked suggestions), hook install, history retention, weekly digest |
+| `src/engine.ts` | Everything that reads data, without VS Code: panel computation, status bar sessions, quota, "done" detection, before/after, format check, daily summaries |
+| `src/worker.ts` | Runs `engine.ts` on a background thread; the extension falls back to running it directly if a thread cannot start |
+| `src/claude-state.ts` | Reads Claude Code's cached price table and limit figures from `~/.claude.json`, and `cleanupPeriodDays` from `~/.claude/settings.json` |
+| `src/quota.ts` | Budget estimates from comparison points, live % for the 5-hour and weekly windows, pace (pure functions) |
+| `src/history.ts` | Daily summaries in `~/.claude/whylimit/daily.json`: fill, merge, ranges, weekly totals |
+| `src/settings.ts` | Claude Code's `settings.json`: add/remove the reminder hook (with backup), retention; no VS Code import |
+| `src/paths.ts`, `src/constants.ts` | Every `~/.claude` path in one place; shared time units and ranking |
+| `src/types.ts` | The shapes of the data that flow between modules (report, analysis result, settings, worker messages…) |
+| `src/ui/` | The panel's stylesheet (`page.css`), browser script (`client.js`, plain JavaScript: it runs in the webview) and the Markdown export |
+| `src/hooks/bash-guard.ts` | The reminder hook |
 | `scripts/build.js` | `npm run build` / `watch`: esbuild bundle into `dist/` (what the `.vsix` ships) |
-| `tsconfig.json` | `npm run typecheck`: TypeScript checks the JavaScript (`checkJs`), emits nothing |
+| `tsconfig.json`, `tsconfig.strict.json` | `npm run typecheck`: TypeScript checks everything (`src/**/*.ts` with `noImplicitAny`, the remaining JavaScript with `checkJs`), emits nothing |
 | `scripts/install-local.js` | `npm run install-local` / `uninstall-local`: link and register this folder in VS Code |
-| `eslint.config.js` | Lint rules for `npm run lint` (Node CommonJS, ESLint recommended plus a few strict ones) |
+| `eslint.config.js` | Lint rules for `npm run lint` (ESLint recommended plus a few strict ones; typescript-eslint for `.ts`) |
 | `test/` | Unit tests and the fake-transcript builder they use; `test/integration/` runs WhyLimit inside a real VS Code |
 
 **Data source.** WhyLimit reads `~/.claude/projects/<project>/*.jsonl` (plus any `whylimit.extraDirs`), including `subagents/`, and never loads data older than 60 days. It uses these fields and records:

@@ -4,6 +4,11 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- **Source is TypeScript.** Everything in `src/` is `.ts` (the webview script `src/ui/client.js` stays JavaScript). Behaviour is unchanged: analysis results, the panel HTML and the Markdown export were compared with the previous JavaScript build on real data.
+- **Development:** tests run through `tsx` (`npm test`), `npm run typecheck` runs `tsc` over everything, and the esbuild bundle (`npm run build`) is what the `.vsix` ships.
+
 ## [1.1.1] - 2026-12-02
 
 ### Changed

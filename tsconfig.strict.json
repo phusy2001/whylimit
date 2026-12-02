@@ -1,0 +1,8 @@
+{
+  // All TypeScript in src/ is checked with noImplicitAny. tsconfig.json (looser) also covers the
+  // remaining JavaScript: tests, scripts and the webview script. Goal: one strict config for everything.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noImplicitAny": true },
+  "include": ["src/**/*.ts"],
+  "files": []
+}

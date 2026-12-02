@@ -54,6 +54,10 @@ session(projects, '-Users-me-other', 's3')
   .save();
 
 const a = require('../src/analyzer');
+/** Tests pass only the settings a call reads. @param {any} o @returns {import('../src/types').Config} */
+const conf = (o) => o;
+/** Same for the panel: only the fields a case reads. @param {any} o @returns {import('../src/types').ViewModel & { scope: string }} */
+const view = (o) => o;
 const { fiveHourBlocks, metricFor } = require('../src/report');
 const { estimateQuota, ingestAuto } = require('../src/quota');
 const history = require('../src/history');
@@ -119,6 +123,7 @@ test('thresholds: lowered for a model that auto-compacts early, never raised, ov
 });
 
 test('quota: budget from a real figure, live estimate adds usage since', () => {
+  /** @type {[number, number][]} */
   const times = [[NOW - 2 * HOUR, 10], [NOW - 30 * 60e3, 5]];
   const calib = [{ t: NOW - HOUR, kind: 'auto', five: { pct: 40, resetsAt: NOW + 2 * HOUR }, week: null }];
   const Q = estimateQuota({ times, calib, now: NOW });
@@ -130,6 +135,7 @@ test('quota: budget from a real figure, live estimate adds usage since', () => {
 test('quota: after a reset, usage counts from the reset time', () => {
   const resetsAt = NOW - HOUR;
   // history must cover the whole 5-hour window of the figure, so it starts earlier (cost 0)
+  /** @type {[number, number][]} */
   const times = [[NOW - 8 * HOUR, 0], [NOW - 3 * HOUR, 10], [NOW - 30 * 60e3, 5]];
   const calib = [{ t: NOW - 2 * HOUR, kind: 'auto', five: { pct: 40, resetsAt }, week: null }];
   const Q = estimateQuota({ times, calib, now: NOW });
@@ -147,6 +153,7 @@ test('quota: a real figure is ingested once', () => {
 });
 
 test('5-hour blocks: a block starts with the first request and lasts 5 hours', () => {
+  /** @type {[number, number][]} */
   const times = [[0, 1], [HOUR, 1], [6 * HOUR, 2], [7 * HOUR, 2], [13 * HOUR, 3], [14 * HOUR, 1], [20 * HOUR, 1]];
   const f = fiveHourBlocks(times, 20 * HOUR + 60e3);
   assert.equal(f.enough, true);
@@ -211,16 +218,16 @@ test('first run: a folder never used with Claude Code shows all projects; summar
   const engine = require('../src/engine');
   const daily = path.join(home, '.claude', 'whylimit', 'daily.json');
   fs.rmSync(daily, { force: true });
-  const fresh = { workspace: '/Users/me/brand-new', projectName: 'brand-new', scope: 'workspace', days: 7, extraDirs: [], warnK: 0, alertK: 0 };
+  const fresh = conf({ workspace: '/Users/me/brand-new', projectName: 'brand-new', scope: 'workspace', days: 7, extraDirs: [], warnK: 0, alertK: 0 });
   const res = engine.compute(fresh, { applied: [], dismissed: [], calib: [] });
   assert.equal(res.fellBack, true);
   assert.equal(res.scope, 'all');
   assert.ok(!res.rep.empty, 'all projects have data');
   assert.ok(fs.existsSync(daily), 'daily summaries built on the first panel load');
   assert.ok(engine.status(fresh, { calib: [] }).sessions.length > 0, 'status bar falls back too');
-  const own = engine.compute({ ...fresh, workspace: '/Users/me/work/app', projectName: 'app' }, { applied: [], dismissed: [], calib: [] });
+  const own = engine.compute(conf({ ...fresh, workspace: '/Users/me/work/app', projectName: 'app' }), { applied: [], dismissed: [], calib: [] });
   assert.deepEqual([own.fellBack, own.scope], [false, 'workspace']);
-  const w = engine.welcome({ extraDirs: [] });
+  const w = engine.welcome(conf({ extraDirs: [] }));
   assert.ok(w.sessions >= 3 && w.days >= 1);
   const { vi, en } = require('../src/i18n');
   assert.match(en.welcome(w), new RegExp(`found ${w.sessions} Claude Code sessions`));
@@ -230,10 +237,10 @@ test('first run: a folder never used with Claude Code shows all projects; summar
 test('first run: no history page, and the quota note for signed-out (API key) users', () => {
   const { html } = require('../src/render');
   const { en, vi } = require('../src/i18n');
-  const page = html({ rep: { empty: true, hasHistory: false }, t: en, scope: 'all', days: 7, projectName: 'x' });
+  const page = html(view({ rep: { empty: true, hasHistory: false }, t: en, scope: 'all', days: 7, projectName: 'x' }));
   assert.match(page, /No Claude Code history on this computer yet/);
   assert.match(page, /id="openSettings"/);
-  assert.match(html({ rep: { empty: true, hasHistory: true }, t: vi, scope: 'all', days: 7, projectName: 'x' }), /Chưa có dữ liệu trong khoảng thời gian này/);
+  assert.match(html(view({ rep: { empty: true, hasHistory: true }, t: vi, scope: 'all', days: 7, projectName: 'x' })), /Chưa có dữ liệu trong khoảng thời gian này/);
   const cs = require('../src/claude-state');
   assert.equal(cs.readClaudeState().signedIn, false, 'the test ~/.claude.json has no account record');
   assert.match(en.quotaApiKey, /no 5-hour or weekly limit/);
@@ -251,7 +258,7 @@ test('chunked reading: lines across 1 MB chunks, multi-byte characters on the bo
 
 test('engine status: levels use each session\'s own model thresholds', () => {
   const engine = require('../src/engine');
-  const res = engine.status({ workspace: '/Users/me/work/app', projectName: 'app', scope: 'workspace', extraDirs: [], warnK: 0, alertK: 0 }, { calib: [] });
+  const res = engine.status(conf({ workspace: '/Users/me/work/app', projectName: 'app', scope: 'workspace', extraDirs: [], warnK: 0, alertK: 0 }), { calib: [] });
   const s4 = res.sessions.find((x) => x.sid === 's4'); // small model (learned 60k/90k), 50k → ok
   const s5 = res.sessions.find((x) => x.sid === 's5'); // sonnet (defaults 100k/150k), 120k → warn
   assert.deepEqual([s4.lim.warn, s4.level], [60000, 'ok']);

@@ -50,6 +50,6 @@ test('expensive vs. lighter model: decided by the price table, named from the da
   const I = require('../src/i18n'); const { buildReport } = require('../src/report');
   const rep = buildReport(R, null, {});
   assert.match(I.vi.metric.bigModel.desc(50, rep.metrics.find((m) => m.id === 'bigModel')), /Opus, đắt hơn Sonnet khoảng 1,\d lần/);
-  assert.match(I.en.action.model({ share: 50, ref: 'Sonnet' }).b, /switch to Sonnet/);
-  assert.match(I.en.action.model({ share: 50 }).b, /switch to a lighter model/, 'no model name in the data: generic wording');
+  assert.match(I.en.action.model({ id: 'model', share: 50, ref: 'Sonnet' }).b, /switch to Sonnet/);
+  assert.match(I.en.action.model({ id: 'model', share: 50 }).b, /switch to a lighter model/, 'no model name in the data: generic wording');
 });
