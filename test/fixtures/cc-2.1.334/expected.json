@@ -1,0 +1,8 @@
+{
+  "requests": 8,
+  "sessions": 1,
+  "compactions": 1,
+  "minTotal": 0.01,
+  "drivers": ["baseline", "tool:Read", "mcp:demo", "agent", "post-compact"],
+  "util": { "five": 12, "week": 30 }
+}

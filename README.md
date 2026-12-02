@@ -65,10 +65,10 @@ WhyLimit reads `~/.claude/projects` and a few fields of `~/.claude.json`, and ne
 
 ## Limitations
 
-- Costs are API-price equivalents estimated from local transcripts, not Anthropic's accounting.
-- It sees Claude Code on this machine (plus `extraDirs`), not claude.ai usage, which is only inside the real quota figures.
-- Claude Code's file formats are not a public API. A format change can make numbers wrong until WhyLimit is updated; it warns when records lose the fields it needs.
-- Tried by hand only on macOS (unit tests run on Linux, macOS and Windows). Japanese, Simplified Chinese and Spanish are machine-translated and not yet reviewed by native speakers; wording fixes are very welcome (see [CONTRIBUTING.md](CONTRIBUTING.md#adding-or-fixing-a-language)).
+- Costs are API-price equivalents estimated from local transcripts, not Anthropic's accounting. Signed-in (Pro/Max) users see the real quota % as the headline and costs labelled as an API-price equivalent; with an API key the estimate is checked against Claude Code's own per-session cost.
+- It sees Claude Code on this machine (plus `extraDirs`), not claude.ai or other computers, whose use is only inside the real quota figures. Once there are enough real figures, WhyLimit shows how much of the quota this computer does not explain. That share is a lower bound, and outside use that always grows in step with local use cannot be told apart.
+- Claude Code's file formats are not a public API. WhyLimit warns when records lose the fields it needs, when the price table is missing or fixed prices cover much of the cost, and when its tokens or costs drift more than 15% from the cost record Claude Code writes in each transcript; the warnings name the Claude Code version.
+- Hands-on testing so far is on macOS. Unit tests run on Linux, macOS and Windows, and CI also runs the extension in a real VS Code on all three. Japanese, Simplified Chinese and Spanish are machine-translated and not yet reviewed by native speakers; wording fixes are very welcome (see [docs/i18n-glossary.md](docs/i18n-glossary.md) and [CONTRIBUTING.md](CONTRIBUTING.md#adding-or-fixing-a-language)).
 
 ## More
 

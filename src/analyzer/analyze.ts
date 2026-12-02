@@ -5,22 +5,23 @@
 
 import * as fs from 'fs';
 import { DAY } from '../constants';
-import { tiers } from './pricing';
+import { tiers, setDerived } from './pricing';
+import { keepLast, reconcile, unknownCost } from './coststate';
 import { limitsFor } from './limits';
 import { ROUTINE_SKILLS } from './classify';
 import { loadFile } from './parse';
 import { projectFiles, projectOf } from './roots';
-import { makeSink, costRequests } from './requests';
+import { makeSink, costRequests, sessOf } from './requests';
 import { attributeGrowth } from './attribution';
-import type { AnalysisResult, RunState } from '../types';
+import type { AnalysisResult, CostState, RunState, TranscriptFile } from '../types';
 /** The totals object every step adds to. */
 function newResult({ days, offsetDays, projectFilter, keepTimes, lite }: { days: number; offsetDays: number; projectFilter: string; keepTimes: boolean; lite: boolean }): AnalysisResult {
   return {
     days, offsetDays, projectFilter, sessions: 0, requests: 0, total: 0,
     tokenType: {}, model: {}, agent: {}, skill: {}, mcp: {}, session: {}, project: {}, day: {}, hour: {},
-    ctx: limitsFor(null), modelCost: {}, cacheReadByCtx: {}, drivers: {}, format: { files: 0, assistant: 0, usable: 0 }, baseline: { sum: 0, n: 0 }, compactions: 0,
+    ctx: limitsFor(null), modelCost: {}, cacheReadByCtx: {}, drivers: {}, format: { files: 0, assistant: 0, usable: 0, version: '', unknownKeys: {}, nonStandardSpeed: 0 }, baseline: { sum: 0, n: 0 }, compactions: 0,
     autoCompact: { n: 0, preSum: 0 }, // compactions Claude had to do itself because the chat got too long
-    longCtxSaving: 0, thinking: 0, priceSource: 'table',
+    longCtxSaving: 0, thinking: 0, priceFallback: { cost: 0, share: 0, models: [] }, priceDerived: { cost: 0, models: [] }, reconcile: null, unknownCost: { sessions: 0, models: [] },
     commands: {},        // cmdKey -> {cost, calls, chars, limited}
     reads: {},           // file -> {cost, calls, chars}
     repeats: [],         // {sid, kind, target, count, tokens}
@@ -39,14 +40,29 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
   const until = now - offsetDays * DAY;
   const tier = tiers();
   const R = newResult({ days, offsetDays, projectFilter, keepTimes, lite });
-  const S: RunState = { R, since, until, seen: new Set<string>(), limCache: {}, routine: new Set(routineSkills), tier, refP: tier.ref && tier.ref.price, bigByLabel: {} };
+  const S: RunState = { R, since, until, seen: new Set<string>(), limCache: {}, routine: new Set(routineSkills), tier, refP: tier.ref && tier.ref.price, bigByLabel: {}, srcCost: { fallback: {}, derived: {} }, sess: new Map() };
   let latestT = 0;
 
+  // Read every transcript first: Claude Code's cost-state in them sets the prices of models the table lacks,
+  // and all prices must be known before the first request is costed (so the result never depends on file order).
+  const loaded: { f: string; F: TranscriptFile }[] = [];
+  const states: Map<string, CostState> = new Map();
   for (const f of projectFiles(projectFilter)) {
     let st; try { st = fs.statSync(f); } catch { continue; }
     if (st.mtimeMs < since) continue;
     const F = loadFile(f, st.mtimeMs);
-    R.format.files++; R.format.assistant += F.fmt.assistant; R.format.usable += F.fmt.usable;
+    loaded.push({ f, F });
+    for (const c of F.costStates) keepLast(states, c);
+    const fm = R.format;
+    fm.files++; fm.assistant += F.fmt.assistant; fm.usable += F.fmt.usable; fm.nonStandardSpeed += F.fmt.fast;
+    if (F.fmt.version.localeCompare(fm.version, undefined, { numeric: true }) > 0) fm.version = F.fmt.version;
+    for (const [k, n] of Object.entries(F.fmt.keys)) fm.unknownKeys[k] = (fm.unknownKeys[k] || 0) + n;
+    // Replies older than the load limit are missing: those sessions cannot be compared with Claude Code's totals.
+    if (F.dropped) for (const sid of new Set([...F.costStates.map((c) => c.session), ...F.reqs.map((r) => r.session)])) if (sid) sessOf(S, sid).partial = true;
+  }
+  setDerived([...states.values()]);
+
+  for (const { f, F } of loaded) {
     const sink = makeSink(R, R.lite ? projectOf(f) : '');
     const totalBefore = R.total;
     const main = costRequests(S, F, f, sink.L8);
@@ -65,6 +81,12 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
     si.jumps = si.jumps.sort((a, b) => b.delta - a.delta).slice(0, 6).sort((a, b) => a.turn - b.turn);
   }
   R.repeats.sort((a, b) => b.tokens - a.tokens);
+  const bySource = (o: Record<string, number>) => ({ cost: Object.values(o).reduce((a, b) => a + b, 0), models: Object.keys(o).sort((a, b) => o[b] - o[a]) });
+  const fb = bySource(S.srcCost.fallback);
+  R.priceFallback = { ...fb, share: R.total > 0 ? fb.cost / R.total : 0 };
+  R.priceDerived = bySource(S.srcCost.derived);
+  R.reconcile = reconcile(states, S.sess);
+  R.unknownCost = unknownCost(states.values(), (sid) => Object.keys(S.sess.get(sid)?.models || {}).length > 0);
   R.sessions = Object.keys(R.sessionInfo).length;
   // Labels in the UI use the thresholds of the model that cost the most in this period.
   const top = Object.entries(R.modelCost).sort((a, b) => b[1] - a[1])[0];

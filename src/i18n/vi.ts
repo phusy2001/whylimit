@@ -1,8 +1,10 @@
 // Vietnamese texts. Keep the same keys as the other language (test/i18n.test.js checks it).
 
 import { common } from './common';
-import { n0, kRange, k1, short, VI_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
+import { pc, models, n0, kRange, k1, short, VI_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
+import type { FormatInfo } from '../types';
+const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (lệch nhiều nhất: ${x.worst.join(', ')})` : '');
 export const vi: Texts = {
   ...common, lang: 'vi',
   sub: (r, days, where) => `${where}, ${days} ngày qua: ${r.sessions.toLocaleString('vi-VN')} cuộc trò chuyện · ${r.requests.toLocaleString('vi-VN')} lần Claude trả lời`,
@@ -79,9 +81,14 @@ export const vi: Texts = {
   quotaSource: 'Số thật là con số Claude Code lấy từ máy chủ Anthropic và lưu trên máy; WhyLimit đọc lại mỗi khi nó được cập nhật. Phần "cộng phần dùng sau đó" là ước tính của WhyLimit.',
   quotaSpread: (b) => `Độ chính xác: ${b.n} lần đối chiếu lệch nhau khoảng ±${n0(b.spread)}%.`,
   quotaFew: (n) => `Mới có ${n} lần đối chiếu với số thật; ước tính sẽ chính xác dần.`,
+  quotaUnseen: (u, weekly) => `Chưa giải thích được bằng máy này: khoảng ${n0(u.pct)} điểm trong số thật của hạn mức ${weekly ? 'tuần' : 'phiên 5 giờ'} (${n0(100 * u.share)}%). Có thể do: claude.ai, máy khác hoặc sai số ước tính.${u.low ? ' Độ tin cậy thấp: các lần đối chiếu lệch nhau nhiều.' : ''}`,
   quotaStale: (d) => `Đã ${d} ngày chưa có số liệu mới: gõ /usage trong Claude Code rồi nhập lại để chính xác hơn.`,
   pace: (q) => `Hôm nay: ${n0(q.todayPct)}% hạn mức · mức đều đặn: ~${n0(q.safePct)}%/ngày.` + (q.todayPct > q.safePct ? ' Hôm nay đang dùng nhanh hơn mức đều đặn.' : ' Đang trong mức an toàn.'),
   quotaOff: 'Chưa có số liệu hạn mức. Gõ /usage trong Claude Code một lần, WhyLimit sẽ tự lấy số. Nếu vẫn chưa có, bấm nút bên dưới và nhập % bạn thấy.',
+  quotaHeadline: (f, w) => `Hạn mức của bạn: ${f ? `5 giờ ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `tuần ${n0(w.livePct)}%` : ''}`,
+  costLabel: { quota: 'Quy đổi theo giá API', equivalent: 'Quy đổi theo giá API', api: 'Chi phí API ước tính' },
+  costTip: { equivalent: 'Chi phí và tỷ lệ ở đây được ước tính từ transcript (lịch sử trò chuyện) trên máy bạn theo giá API, không phải hóa đơn của bạn: với gói đăng ký, giới hạn thật là hạn mức 5 giờ và hạn mức tuần. Chúng chỉ để so sánh điều gì tốn nhiều nhất.', api: 'Ước tính từ transcript (lịch sử trò chuyện) trên máy bạn theo giá API. Dùng API key thì bạn trả tiền theo mức dùng nên đây là tiền thật, nhưng có thể lệch so với hóa đơn.' },
+  costMatch: (n) => `Chênh lệch trong vòng ${n}% so với ước tính của chính Claude Code.`,
   quotaApiKey: 'Claude Code trên máy này không đăng nhập tài khoản Claude, có lẽ đang dùng API key. Khi đó không có hạn mức 5 giờ hay theo tuần: bạn trả theo lượng dùng, và chi phí WhyLimit tính chính là tiền thật. Nếu bạn có đăng nhập, gõ /usage trong Claude Code một lần.',
   btnCalibrate: 'Nhập % từ /usage', btnRecalibrate: 'Nhập % từ /usage',
   secSessions: 'Các phiên tốn nhất',
@@ -133,10 +140,17 @@ export const vi: Texts = {
   guardConfirmBtn: 'Bật', guardInstalled: 'Đã bật hook nhắc nhở. Có hiệu lực ở phiên Claude Code mới.', guardRemoved: 'Đã tắt hook nhắc nhở.',
   guardBadSettings: 'Không đọc được ~/.claude/settings.json (JSON lỗi). Không thay đổi gì.',
   guardNoNode: 'Không tìm thấy lệnh "node" trên máy nên hook nhắc nhở sẽ không chạy được. Hãy cài Node.js (nodejs.org) rồi bật lại. Không thay đổi gì.',
+  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
-    transcripts: 'Có vẻ Claude Code đã đổi cách ghi lịch sử: phần lớn câu trả lời gần đây thiếu thông tin mức dùng mà WhyLimit cần. Các con số bên dưới có thể sai cho đến khi WhyLimit được cập nhật.',
-    claudeJson: 'Có vẻ Claude Code đã đổi file ~/.claude.json: không còn bảng giá, số liệu hạn mức hay danh sách dự án mà WhyLimit đọc. WhyLimit đang dùng giá cố định và ước tính hạn mức từ lịch sử.',
+    transcripts: () => 'Có vẻ Claude Code đã đổi cách ghi lịch sử: phần lớn câu trả lời gần đây thiếu thông tin mức dùng mà WhyLimit cần. Các con số bên dưới có thể sai cho đến khi WhyLimit được cập nhật.',
+    claudeJson: () => 'Có vẻ Claude Code đã đổi file ~/.claude.json: không còn bảng giá, số liệu hạn mức hay danh sách dự án mà WhyLimit đọc. WhyLimit đang dùng giá cố định và ước tính hạn mức từ lịch sử.',
+    priceTable: () => 'Bảng giá trong ~/.claude.json bị thiếu hoặc trống, nên chi phí được tính theo giá cố định (hoặc giá suy ra từ tổng của chính Claude Code) và có thể lệch.',
+    priceFallback: (x) => `${pc(x.fallbackShare)}% chi phí được tính theo giá cố định dự phòng vì ${models(x.models)} không có trong bảng giá của Claude Code. Phần chi phí này chỉ là ước tính.`,
+    reconcileTokens: (x) => `Số token WhyLimit đếm được lệch ${pc(x.tokenGap)}% so với tổng của chính Claude Code${worst(x)}. Có thể Claude Code đã đổi định dạng lịch sử, nên các con số bên dưới có thể sai.`,
+    reconcileCost: (x) => `Số token khớp với tổng của Claude Code, nhưng chi phí lệch ${pc(x.costGap)}%${worst(x)}. Có thể giá đã thay đổi.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% câu trả lời không chạy ở tốc độ tiêu chuẩn (ví dụ chế độ nhanh), có thể được tính giá khác.` : ''}`,
+    unknownCost: (x) => `Chính Claude Code cũng không biết giá của ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'một model bạn đã dùng'}, nên chi phí của model đó chỉ là ước tính.`,
   },
+  formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `trường usage lạ: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Việc bị lặp lại',
   repeatsIntro: 'Cùng một file đọc lại hoặc cùng một lệnh chạy lại nhiều lần trong một phiên. Đọc lại sau khi sửa là bình thường; lặp nhiều lần thì nên xem lại.',
   repeatRow: (x) => `${x.kind === 'read' ? 'Đọc file' : 'Chạy lệnh'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count} lần · thừa ~${k1(x.tokens)} token · phiên "${x.title || 'chưa đặt tên'}"`,
@@ -206,7 +220,7 @@ export const vi: Texts = {
   status: {
     idle: 'WhyLimit', ok: (k) => `Hội thoại: ${k}k`, warn: (k) => `Hội thoại dài: ${k}k`, bad: (k) => `Quá dài: ${k}k · nên /compact`,
     tip: 'Hội thoại của phiên gần nhất · bấm để xem phân tích.',
-    tipLimits: (w, a, l) => `Vàng từ ${w}k, đỏ từ ${a}k (${l.source === 'manual' ? 'bạn đặt trong Settings' : l.source === 'learned' ? `tự hạ: model này từng tự nén ở ${kRange(l)}` : 'mặc định'}).`,
+    tipLimits: (w, a, l) => `Vàng từ ${w}k, đỏ từ ${a}k (${l.source === 'manual' ? 'bạn đặt trong Settings' : l.source === 'learned' ? `tự hạ: mô hình này từng tự nén ở ${kRange(l)}` : 'mặc định'}).`,
     tipNoQuota: 'Hạn mức: chưa có số liệu · gõ /usage trong Claude Code một lần.',
     tipPace: (q) => `Hôm nay: ${n0(q.todayPct)}% (mức đều đặn ~${n0(q.safePct)}%/ngày).`,
     near5: (p) => ` · 5 giờ ${p}%`, nearWeek: (p) => ` · tuần ${p}%`,
@@ -214,6 +228,7 @@ export const vi: Texts = {
     tipSessions: (n) => `${n} phiên đang chạy (thanh trạng thái hiện phiên dài nhất):`,
     tipSession: (s) => `• ${s.title || s.sid.slice(0, 8)}: ${Math.round(s.ctx / 1000)}k${s.model ? ` · ${String(s.model).replace(/^claude-/, '')}` : ''}`,
     tipQuota: (f, w) => `Hạn mức: ${f ? `5 giờ ~${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `tuần ~${n0(w.livePct)}%` : ''}.`,
+    tipUnseen: (u, weekly) => `Chưa giải thích được bằng máy này (${weekly ? 'tuần' : '5 giờ'}): ~${n0(u.pct)} điểm (${n0(100 * u.share)}%) · claude.ai, máy khác hoặc sai số ước tính${u.low ? ' · độ tin cậy thấp' : ''}.`,
     alert: (k) => `Hội thoại hiện tại đã dài ${k}k token — mỗi lượt tiếp theo sẽ tốn hơn. Nên /compact, hoặc bàn giao sang phiên mới.`,
     alertBtn: 'Sao chép /compact', alertHandoff: 'Sao chép bản bàn giao',
     spikeAlert: (x) => `Mức dùng hôm nay gấp khoảng ${n0(x)} lần một ngày bình thường gần đây.`,

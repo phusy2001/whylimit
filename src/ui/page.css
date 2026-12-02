@@ -59,3 +59,4 @@ svg.tl{width:100%;height:auto;margin:6px 0}.ln{fill:none;stroke:var(--vscode-cha
 .axis{stroke:var(--vscode-panel-border)}.cmp{stroke:var(--vscode-descriptionForeground);stroke-dasharray:2 3;opacity:.6}.cmp.auto{stroke:var(--vscode-charts-red);opacity:.8}
 .ax{fill:var(--vscode-descriptionForeground);font-size:10px}.mk{fill:var(--vscode-charts-orange)}.mkt{fill:#000;font-size:10px;font-weight:600}
 .spike{color:var(--vscode-editorWarning-foreground);font-weight:600}
+.costnote{margin:2px 0 0}

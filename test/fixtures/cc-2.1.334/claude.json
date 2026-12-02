@@ -1,0 +1,38 @@
+{
+  "numStartups": 12,
+  "installMethod": "native",
+  "oauthAccount": {
+    "emailAddress": "fixture@example.invalid"
+  },
+  "additionalModelCostsCache": {
+    "claude-sonnet-4-5": {
+      "inputTokens": 3,
+      "outputTokens": 15,
+      "promptCacheWriteTokens": 3.75,
+      "promptCacheWrite1hTokens": 6,
+      "promptCacheReadTokens": 0.3
+    }
+  },
+  "cachedUsageUtilization": {
+    "fetchedAtMs": 1767261900000,
+    "accountUuid": "acc-fixture",
+    "utilization": {
+      "five_hour": {
+        "utilization": 12,
+        "resets_at": "2026-01-01T14:00:00.000Z"
+      },
+      "seven_day": {
+        "utilization": 30,
+        "resets_at": "2026-01-05T10:00:00.000Z"
+      }
+    }
+  },
+  "projects": {
+    "/home/dev/demo-app": {
+      "allowedTools": [],
+      "disabledMcpServers": [
+        "demo"
+      ]
+    }
+  }
+}

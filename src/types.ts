@@ -11,7 +11,8 @@ export interface Price {
   out: number;
 }
 
-export type ModelPrice = Price & { source: 'table' | 'fallback' };
+/** Where a price came from: Claude Code's table, scaled from its own cost-state records, or the fixed fallback. */
+export type ModelPrice = Price & { source: 'table' | 'derived' | 'fallback' };
 
 /** One reply's token usage, as Claude Code writes it. */
 export interface Usage {
@@ -21,6 +22,47 @@ export interface Usage {
   output_tokens?: number;
   cache_creation?: { ephemeral_1h_input_tokens?: number };
   output_tokens_details?: { thinking_tokens?: number };
+  speed?: string | null;
+}
+
+/** Token counts split the way a price is, for one model. */
+export interface TokenSplit { in: number; out: number; cr: number; cw5: number; cw1h: number }
+
+/** Claude Code's own running totals for a session (a `cost-state` record; the last one in a session is its total). */
+export interface CostState {
+  session: string;
+  cost: number;
+  unknownCost: boolean;
+  models: Record<string, TokenSplit & { cost: number }>;
+}
+
+/** Claude Code's cost-state against WhyLimit's own figures, over the sessions that lie wholly inside the window. */
+export interface Reconcile {
+  sessions: number;
+  /** Claude Code's cost for those sessions, and WhyLimit's. */
+  theirCost: number;
+  ourCost: number;
+  /** |difference| / Claude Code's figure, tokens weighted by the fixed price ratios (so it does not depend on any price). */
+  tokenGap: number;
+  costGap: number;
+  /** Largest cost gaps first: [model id, gap in $]. */
+  worst: [string, number][];
+}
+
+/** Language-neutral facts the format messages quote. */
+export interface FormatInfo {
+  version: string;
+  /** Models priced with the fixed fallback. */
+  models: string[];
+  /** 0..1: share of cost priced with the fallback; share of replies not in standard speed. */
+  fallbackShare: number;
+  fastShare: number;
+  tokenGap: number;
+  costGap: number;
+  worst: string[];
+  unknownCostModels: string[];
+  /** Unknown usage keys and how many replies carry them. */
+  keys: [string, number][];
 }
 
 /** Real % of a plan limit and when it resets. */
@@ -62,6 +104,14 @@ export type LiveWindow = QuotaWindow & { livePct: number };
 /** A LiveWindow that also has today's use and the even daily pace (weekly limit with a budget). */
 export type PacedWindow = LiveWindow & { todayPct: number; safePct: number };
 
+/** Real % of a limit that this computer's transcripts do not explain (claude.ai, other computers, estimation error). */
+export interface Unseen {
+  pct: number;      // percentage points of the limit
+  share: number;    // pct / realPct, 0..1
+  n: number;        // comparison points behind the budget
+  low: boolean;     // the points disagree a lot: less trustworthy
+}
+
 /** Estimated state of the 5-hour or weekly limit (the weekly one also has todayPct, safePct, daysLeft). */
 export interface QuotaWindow {
   realPct: number | null;
@@ -75,6 +125,7 @@ export interface QuotaWindow {
   todayPct?: number;
   safePct?: number;
   daysLeft?: number | null;
+  unseen?: Unseen | null;
 }
 
 /** ~/.claude/settings.json (only some keys are touched). */
@@ -142,7 +193,10 @@ export interface TranscriptFile {
   prompts: Prompt[];
   results: Map<string, number>;
   compacts: Compact[];
-  fmt: { assistant: number, usable: number };
+  fmt: { assistant: number, usable: number, version: string, keys: Record<string, number>, fast: number };
+  /** Replies older than the 60-day limit that were not loaded. */
+  dropped: number;
+  costStates: CostState[];
   reqs: Req[];
   baseline: Record<string, number> | null;
 }
@@ -240,13 +294,19 @@ export interface AnalysisResult {
   modelCost: Record<string, number>;
   cacheReadByCtx: Record<string, number>;
   drivers: Record<string, Driver>;
-  format: { files: number, assistant: number, usable: number };
+  format: { files: number, assistant: number, usable: number, version: string, unknownKeys: Record<string, number>, nonStandardSpeed: number };
   baseline: { sum: number, n: number };
   compactions: number;
   autoCompact: { n: number, preSum: number };
   longCtxSaving: number;
   thinking: number;
-  priceSource: 'table' | 'fallback';
+  /** Cost priced with the fixed fallback (model missing from the table and from cost-state), as share of the total. */
+  priceFallback: { cost: number, share: number, models: string[] };
+  /** Cost priced from a scale solved out of Claude Code's cost-state. */
+  priceDerived: { cost: number, models: string[] };
+  reconcile: Reconcile | null;
+  /** Sessions whose cost-state says Claude Code does not know a model's price. */
+  unknownCost: { sessions: number, models: string[] };
   commands: Record<string, CommandStat>;
   reads: Record<string, ReadStat>;
   repeats: Repeat[];
@@ -405,7 +465,10 @@ export interface Report {
   culprits: Culprits;
   five?: FiveBlocks | null;
   formatIssues?: string[];
+  formatInfo?: FormatInfo;
   signedIn?: boolean | null;
+  /** N when WhyLimit's cost is within N% of Claude Code's own estimate (enough sessions, gap under 15%), else null. */
+  costGapPct?: number | null;
   hasHistory?: boolean;
 }
 
@@ -598,4 +661,8 @@ export interface RunState {
   tier: { ref: { id: string, label: string, price: ModelPrice } | null, isBig: (m: string | null | undefined) => boolean };
   refP: ModelPrice | null;
   bigByLabel: Record<string, number>;
+  /** Cost per model priced without the table, by source. */
+  srcCost: { fallback: Record<string, number>, derived: Record<string, number> };
+  /** Per session: our tokens (fixed-ratio weighted) and cost per model, and whether part of it lies outside the window. */
+  sess: Map<string, { partial: boolean, models: Record<string, { w: number, cost: number }> }>;
 }

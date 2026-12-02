@@ -102,7 +102,7 @@ test('auto-compaction points: range, and a short tooltip line', () => {
   assert.equal(vi.status.tipLimits(100, 150, l), 'Vàng từ 100k, đỏ từ 150k (mặc định).'); // not lowered: no compaction note
   assert.equal(en.status.tipLimits(100, 150, l), 'Yellow from 100k, red from 150k (default).');
   a.setLearnedLimits({ m: 120e3 });
-  assert.equal(vi.status.tipLimits(60, 90, a.limitsFor('m')), 'Vàng từ 60k, đỏ từ 90k (tự hạ: model này từng tự nén ở ~120k).');
+  assert.equal(vi.status.tipLimits(60, 90, a.limitsFor('m')), 'Vàng từ 60k, đỏ từ 90k (tự hạ: mô hình này từng tự nén ở ~120k).');
   a.setLearnedLimits({ m: { at: 125e3, min: 110e3, max: 140e3, n: 3 } });
   assert.equal(en.status.tipLimits(62, 94, a.limitsFor('m')), 'Yellow from 62k, red from 94k (lowered: this model has auto-compacted at 110k–140k).');
   a.setLearnedLimits({});

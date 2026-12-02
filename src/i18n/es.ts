@@ -1,8 +1,10 @@
 // Textos en español. Mantén las mismas claves que los otros idiomas (test/i18n.test.js lo comprueba).
 
 import { common } from './common';
-import { n0, kRange, k1, short, ES_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
+import { pc, models, n0, kRange, k1, short, ES_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
+import type { FormatInfo } from '../types';
+const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (mayor diferencia: ${x.worst.join(', ')})` : '');
 export const es: Texts = {
   ...common, lang: 'es',
   sub: (r, days, where) => `${where}, ${days === 1 ? 'últimas 24 horas' : `últimos ${days} días`}: ${r.sessions.toLocaleString('es-ES')} conversaciones · ${r.requests.toLocaleString('es-ES')} respuestas de Claude`,
@@ -64,7 +66,7 @@ export const es: Texts = {
     time: (c) => `Empezó a las ${hm(c.start, 'es-ES')}, se reinicia a las ${hm(c.reset, 'es-ES')} (quedan ${left(c.reset, 'h', 'min')}).`,
     used: (c) => `Usado el ${n0(c.ofPeak)}% de tu bloque más pesado de las últimas 2 semanas · ${c.vsTypical >= 1.2 ? `${c.vsTypical.toFixed(1)}× un bloque normal` : c.vsTypical < 0.8 ? 'menos que un bloque normal' : 'como un bloque normal'}.`,
     warn: 'Este bloque es pesado: si te preocupa llegar al límite, usa /compact o un modelo más ligero para el trabajo simple.',
-    notEnough: 'Aún no hay suficiente historial (hacen falta al menos 3 bloques de cinco horas) para comparar.',
+    notEnough: 'Aún no hay suficiente historial (hacen falta al menos 3 bloques de 5 horas) para comparar.',
     note: 'Claude cuenta el uso en bloques de 5 horas que empiezan con tu primer mensaje. El límite exacto no es público, así que WhyLimit compara con tus propios bloques anteriores (estimación, todos los proyectos).',
   },
   quotaOn: (w) => `${w.realPct != null && !w.estimated ? `Usado el ${n0(w.livePct)}% del límite semanal (cifra real de Claude Code a las ${hm(w.fetchedAt, 'es-ES')})` : w.realPct != null ? `Usado cerca del ${n0(w.livePct)}% del límite semanal (real ${n0(w.realPct)}% a las ${hm(w.fetchedAt, 'es-ES')}, más el uso desde entonces)` : `Usado cerca del ${n0(w.livePct)}% del límite semanal (estimación, todos los proyectos)`}${w.resetsAt ? ` · se reinicia ${wdhm(w.resetsAt, ES_WD, 'es-ES')}` : ''}.` +
@@ -77,9 +79,14 @@ export const es: Texts = {
   quotaSource: 'La cifra real es la que Claude Code obtuvo de Anthropic y guardó en caché en este equipo; WhyLimit la vuelve a leer cada vez que cambia. "Más el uso desde entonces" es una estimación de WhyLimit.',
   quotaSpread: (b) => `Precisión: ${b.n} comparaciones difieren en unos ±${n0(b.spread)}%.`,
   quotaFew: (n) => `Solo ${n} ${n === 1 ? 'comparación' : 'comparaciones'} con cifras reales por ahora; la estimación mejora con el tiempo.`,
+  quotaUnseen: (u, weekly) => `No explicado por este ordenador: unos ${n0(u.pct)} puntos de la cifra real ${weekly ? 'semanal' : 'de 5 horas'} (${n0(100 * u.share)}%). Causas posibles: claude.ai, otros ordenadores o error de estimación.${u.low ? ' Confianza baja: las comparaciones difieren mucho.' : ''}`,
   quotaStale: (d) => `Sin cifra nueva desde hace ${d} ${d === 1 ? 'día' : 'días'}: ejecuta /usage en Claude Code e introdúcela de nuevo para más precisión.`,
   pace: (q) => `Hoy: ${n0(q.todayPct)}% de la cuota · ritmo estable: ~${n0(q.safePct)}%/día.` + (q.todayPct > q.safePct ? ' Hoy vas más rápido que un ritmo estable.' : ' Dentro de un ritmo seguro.'),
   quotaOff: 'Aún no hay cifras de límites. Ejecuta /usage en Claude Code una vez y WhyLimit las recoge solo. Si aun así no aparecen, pulsa el botón de abajo y escribe el % que viste.',
+  quotaHeadline: (f, w) => `Tus límites: ${f ? `5 horas ${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `semanal ${n0(w.livePct)}%` : ''}`,
+  costLabel: { quota: 'Equivalente a precio de API', equivalent: 'Equivalente a precio de API', api: 'Coste de API estimado' },
+  costTip: { equivalent: 'Los costes y porcentajes de aquí se estiman a partir de las transcripciones de este equipo con precios de API; no son tu factura. Con un plan, tu límite real es el de 5 horas y el semanal. Sirven para comparar qué consume más.', api: 'Estimado a partir de las transcripciones de este equipo con precios de API. Con una API key pagas por uso, así que es dinero real, aunque puede diferir de tu factura.' },
+  costMatch: (n) => `Dentro del ${n}% de la estimación del propio Claude Code.`,
   quotaApiKey: 'Claude Code en este equipo no ha iniciado sesión con una cuenta de Claude, así que probablemente usa una API key. En ese caso no hay límite de 5 horas ni semanal: pagas por uso, y los costes que muestra WhyLimit son dinero real. Si has iniciado sesión, ejecuta /usage en Claude Code una vez.',
   btnCalibrate: 'Introducir % de /usage', btnRecalibrate: 'Introducir % de /usage',
   secSessions: 'Sesiones más caras',
@@ -129,10 +136,17 @@ export const es: Texts = {
   guardConfirmBtn: 'Activar', guardInstalled: 'Hook de aviso activado. Surte efecto en las sesiones nuevas de Claude Code.', guardRemoved: 'Hook de aviso desactivado.',
   guardBadSettings: 'No se pudo interpretar ~/.claude/settings.json. No se cambió nada.',
   guardNoNode: 'No se encontró el comando "node", así que el hook de aviso no podría ejecutarse. Instala Node.js (nodejs.org) y actívalo de nuevo. No se cambió nada.',
+  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
-    transcripts: 'Parece que Claude Code cambió el formato de sus transcripciones: a la mayoría de las respuestas recientes les faltan los campos de uso que WhyLimit necesita. Los números de abajo pueden ser incorrectos hasta que se actualice WhyLimit.',
-    claudeJson: 'Parece que Claude Code cambió ~/.claude.json: ya no están la tabla de precios, las cifras de límites ni la lista de proyectos que lee WhyLimit. WhyLimit usa precios fijos y estima los límites a partir del historial.',
+    transcripts: () => 'Parece que Claude Code cambió el formato de sus transcripciones: a la mayoría de las respuestas recientes les faltan los campos de uso que WhyLimit necesita. Los números de abajo pueden ser incorrectos hasta que se actualice WhyLimit.',
+    claudeJson: () => 'Parece que Claude Code cambió ~/.claude.json: ya no están la tabla de precios, las cifras de límites ni la lista de proyectos que lee WhyLimit. WhyLimit usa precios fijos y estima los límites a partir del historial.',
+    priceTable: () => 'La tabla de precios de ~/.claude.json falta o está vacía, así que los costes usan precios fijos (o precios deducidos de los totales de Claude Code) y pueden no ser exactos.',
+    priceFallback: (x) => `El ${pc(x.fallbackShare)}% del coste usa precios fijos de reserva porque ${models(x.models)} no está en la tabla de precios de Claude Code. Esa parte es una estimación.`,
+    reconcileTokens: (x) => `Los tokens que cuenta WhyLimit difieren un ${pc(x.tokenGap)}% de los totales de Claude Code${worst(x)}. Puede que el formato de las transcripciones haya cambiado, así que los números de abajo pueden ser incorrectos.`,
+    reconcileCost: (x) => `Los tokens coinciden con los totales de Claude Code, pero el coste difiere un ${pc(x.costGap)}%${worst(x)}. Puede que los precios hayan cambiado.${x.fastShare > 0 ? ` El ${pc(x.fastShare)}% de las respuestas no se ejecutó en velocidad estándar (p. ej., modo rápido), que podría tener otro precio.` : ''}`,
+    unknownCost: (x) => `Ni siquiera Claude Code conoce el precio de ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'un modelo que usaste'}, así que el coste de ese modelo es una estimación.`,
   },
+  formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `campos de uso desconocidos: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Trabajo repetido',
   repeatsIntro: 'El mismo archivo leído, o el mismo comando ejecutado, muchas veces en una sesión. Releer tras una edición es normal; muchas repeticiones merecen un vistazo.',
   repeatRow: (x) => `${x.kind === 'read' ? 'Leído' : 'Ejecutado'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count}× · ~${k1(x.tokens)} tokens extra · sesión "${x.title || 'sin título'}"`,
@@ -198,7 +212,7 @@ export const es: Texts = {
   status: {
     idle: 'WhyLimit', ok: (k) => `Chat: ${k}k`, warn: (k) => `Chat largo: ${k}k`, bad: (k) => `Demasiado largo: ${k}k · /compact`,
     tip: 'Tu conversación más reciente · haz clic para ver el análisis.',
-    tipLimits: (w, a, l) => `Amarillo desde ${w}k, rojo desde ${a}k (${l.source === 'manual' ? 'definido en Ajustes' : l.source === 'learned' ? `reducido: este modelo se ha autocompactado en ${kRange(l)}` : 'por defecto'}).`,
+    tipLimits: (w, a, l) => `Amarillo desde ${w}k, rojo desde ${a}k (${l.source === 'manual' ? 'definido en Ajustes' : l.source === 'learned' ? `reducido: este modelo se ha compactado automáticamente en ${kRange(l)}` : 'por defecto'}).`,
     tipNoQuota: 'Límites: aún sin cifras · ejecuta /usage en Claude Code una vez.',
     tipPace: (q) => `Hoy: ${n0(q.todayPct)}% (ritmo estable ~${n0(q.safePct)}%/día).`,
     near5: (p) => ` · 5h ${p}%`, nearWeek: (p) => ` · semana ${p}%`,
@@ -206,6 +220,7 @@ export const es: Texts = {
     tipSessions: (n) => `${n} sesiones en curso (la barra de estado muestra la más larga):`,
     tipSession: (s) => `• ${s.title || s.sid.slice(0, 8)}: ${Math.round(s.ctx / 1000)}k${s.model ? ` · ${String(s.model).replace(/^claude-/, '')}` : ''}`,
     tipQuota: (f, w) => `Límites: ${f ? `5 horas ~${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `semanal ~${n0(w.livePct)}%` : ''}.`,
+    tipUnseen: (u, weekly) => `No explicado por este ordenador (${weekly ? 'semanal' : '5 horas'}): ~${n0(u.pct)} puntos (${n0(100 * u.share)}%) · claude.ai, otros ordenadores o error de estimación${u.low ? ' · confianza baja' : ''}.`,
     alert: (k) => `La conversación actual tiene ${k}k tokens: cada turno siguiente cuesta más. Considera /compact, o traspasar a una sesión nueva.`,
     alertBtn: 'Copiar /compact', alertHandoff: 'Copiar traspaso',
     spikeAlert: (x) => `El uso de hoy es cerca de ${n0(x)}× un día reciente típico.`,

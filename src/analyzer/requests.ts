@@ -3,7 +3,7 @@
 
 import * as path from 'path';
 import { add, ctxOf, day, hourKey } from './util';
-import { priceOf, parts, family, modelLabel } from './pricing';
+import { priceOf, parts, family, modelLabel, weigh, splitOf } from './pricing';
 import { limitsFor, bucketOf } from './limits';
 import { isSimpleSession } from './classify';
 import type { AnalysisResult, DaySummary, MainReq, RunState, Sink, TranscriptFile } from '../types';
@@ -21,6 +21,9 @@ function makeSink(R: AnalysisResult, proj: string): Sink {
   return { L8, drv };
 }
 
+/** The run's record of one session, for the comparison with Claude Code's cost-state. */
+const sessOf = (S: RunState, sid: string) => { let o = S.sess.get(sid); if (!o) S.sess.set(sid, (o = { partial: false, models: {} })); return o; };
+
 /**
  * Prices the requests of one transcript that fall in the window and adds them to R.
  * `S` = the run's shared state { R, since, until, seen, limCache, routine, tier, refP, bigByLabel }.
@@ -31,12 +34,13 @@ function costRequests(S: RunState, F: TranscriptFile, f: string, L8: Sink['L8'])
   const main: MainReq[] = [];
   const simple = isSimpleSession(F);
   for (const r of F.reqs) {
-    if (r.t < since || r.t > until) continue;
+    if (r.t < since || r.t > until) { if (r.session) sessOf(S, r.session).partial = true; continue; } // part of that session is outside the window
     const key = r.session + '|' + r.t + '|' + (r.usage.output_tokens || 0) + '|' + ctxOf(r.usage);
     if (seen.has(key)) continue; seen.add(key);
     const P = priceOf(r.model); const p = parts(r.usage, P);
-    if (P.source === 'fallback') R.priceSource = 'fallback';
     const c = p.in + p.cw + p.cr + p.out; if (!c) continue;
+    if (P.source !== 'table') add(S.srcCost[P.source], r.model || 'unknown', c);
+    if (r.session) { const m = (sessOf(S, r.session).models[r.model || ''] ||= { w: 0, cost: 0 }); m.w += weigh(splitOf(r.usage)); m.cost += c; }
     const sid = r.session || path.basename(f);
     R.requests++; R.total += c;
     if (R.times) R.times.push([r.t, c]);
@@ -83,4 +87,4 @@ function costRequests(S: RunState, F: TranscriptFile, f: string, L8: Sink['L8'])
   return main;
 }
 
-export { makeSink, costRequests };
+export { makeSink, costRequests, sessOf };

@@ -1,6 +1,6 @@
 // The shape every language must provide: vi.ts and en.ts are both typed `Texts`, so a missing key,
 // a different parameter or a different return type in one language fails `npm run typecheck`.
-import type { ActionItem, ActionOf, BaselineView, BeforeAfter, Culprits, FiveBlocks, Handoff, Jump, Limits, LiveWindow, MetricId, MetricOf, PacedWindow, ProjectMove, Repeat, Report, SessionStatus, TopSession } from '../types';
+import type { ActionItem, ActionOf, BaselineView, BeforeAfter, Culprits, FiveBlocks, FormatInfo, Handoff, Jump, Limits, LiveWindow, MetricId, MetricOf, PacedWindow, ProjectMove, Repeat, Report, SessionStatus, TopSession, Unseen } from '../types';
 
 type Block = NonNullable<Extract<FiveBlocks, { enough: true }>['current']>;
 
@@ -99,9 +99,16 @@ export interface Texts {
     spread: number;
   }) => string;
   quotaFew: (n: number) => string;
+  quotaUnseen: (u: Unseen, weekly: boolean) => string;
   quotaStale: (d: number) => string;
   pace: (q: PacedWindow) => string;
   quotaOff: string;
+  /** The real quota as the panel's headline for a signed-in user. */
+  quotaHeadline: (f: LiveWindow | null, w: LiveWindow | null) => string;
+  /** How to read the cost-derived figures: short label per mode, footnote per mode, and the match with Claude Code's own estimate. */
+  costLabel: { quota: string; equivalent: string; api: string };
+  costTip: { equivalent: string; api: string };
+  costMatch: (n: number) => string;
   quotaApiKey: string;
   btnCalibrate: string;
   btnRecalibrate: string;
@@ -162,7 +169,8 @@ export interface Texts {
   guardRemoved: string;
   guardBadSettings: string;
   guardNoNode: string;
-  formatIssue: Record<string, string>;
+  formatIssue: Record<string, (x: FormatInfo) => string>;
+  formatDiag: (x: FormatInfo) => string;
   secRepeats: string;
   repeatsIntro: string;
   repeatRow: (x: Repeat & {
@@ -255,6 +263,7 @@ export interface Texts {
     tipSessions: (n: number) => string;
     tipSession: (s: SessionStatus) => string;
     tipQuota: (f: LiveWindow | null, w: LiveWindow | null) => string;
+    tipUnseen: (u: Unseen, weekly: boolean) => string;
     alert: (k: number) => string;
     alertBtn: string;
     alertHandoff: string;

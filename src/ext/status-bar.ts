@@ -1,7 +1,8 @@
 // The status bar item: context size of the busiest session, plus how close the limits are.
 
 import * as vscode from 'vscode';
-import { isLive, isPaced } from '../quota';
+import { isLive, isPaced, shownUnseen } from '../quota';
+import { costMode } from '../costmode';
 import { RANK } from '../constants';
 import { T, conf } from './config';
 import type { Commands } from './commands';
@@ -52,8 +53,14 @@ class StatusBar {
       if (sessions.length > 1) tip += '\n' + t.status.tipSessions(sessions.length) + '\n' + sessions.map((s) => t.status.tipSession(s)).join('\n');
       if (Q && (Q.five || Q.week)) tip += '\n' + t.status.tipQuota(isLive(Q.five) ? Q.five : null, isLive(Q.week) ? Q.week : null);
       if (Q && isPaced(Q.week)) tip += '\n' + t.status.tipPace(Q.week);
+      const uw = Q && isLive(Q.week) ? shownUnseen(Q.week) : null;
+      const u5 = Q && isLive(Q.five) ? shownUnseen(Q.five) : null;
+      if (uw) tip += '\n' + t.status.tipUnseen(uw, true);
+      if (u5) tip += '\n' + t.status.tipUnseen(u5, false);
       const hasQuota = Q && ((Q.five && Q.five.livePct != null) || (Q.week && Q.week.livePct != null));
       if (!hasQuota && res.signedIn !== false) tip += '\n' + t.status.tipNoQuota;
+      const mode = costMode(res.signedIn, Q);
+      tip += `\n${t.costLabel[mode]}: ${mode === 'api' ? t.costTip.api : t.costTip.equivalent}`;
       item.tooltip = tip;
       if (!worst) {
         item.text = `$(graph) ${t.status.idle}`; item.backgroundColor = undefined; this.lastLevel = 'idle';

@@ -24,17 +24,17 @@ function session(root: string, project: string, sid: string) {
   const w = {
     file,
     /** Assistant reply with the given usage; `tools` = [{ name, input, resultChars }]. */
-    reply(t: number, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill }: { model?: string; input?: number; read?: number; write?: number; write1h?: number; out?: number; think?: number; tools?: any[]; side?: boolean; skill?: string } = {}) {
+    reply(t: number, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill, version, speed, extra }: { model?: string; input?: number; read?: number; write?: number; write1h?: number; out?: number; think?: number; tools?: any[]; side?: boolean; skill?: string; version?: string; speed?: string; extra?: Record<string, unknown> } = {}) {
       const id = `req-${sid}-${++n}`;
       const content = tools.map((x, i) => ({ type: 'tool_use', id: `${id}-t${i}`, name: x.name, input: x.input || {} }));
       lines.push(JSON.stringify({
-        type: 'assistant', timestamp: new Date(t).toISOString(), sessionId: sid, requestId: id, isSidechain: side, ...(skill ? { attributionSkill: skill } : {}),
+        type: 'assistant', timestamp: new Date(t).toISOString(), sessionId: sid, requestId: id, isSidechain: side, ...(skill ? { attributionSkill: skill } : {}), ...(version ? { version } : {}),
         message: {
           model, content,
           usage: {
             input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write + write1h,
             cache_creation: { ephemeral_5m_input_tokens: write, ephemeral_1h_input_tokens: write1h },
-            output_tokens: out, output_tokens_details: { thinking_tokens: think },
+            output_tokens: out, output_tokens_details: { thinking_tokens: think }, ...(speed ? { speed } : {}), ...extra,
           },
         },
       }));
@@ -42,6 +42,19 @@ function session(root: string, project: string, sid: string) {
         type: 'user', timestamp: new Date(t + 1000).toISOString(),
         message: { content: [{ type: 'tool_result', tool_use_id: `${id}-t${i}`, content: 'x'.repeat(x.resultChars || 0) }] },
       })));
+      return w;
+    },
+    /**
+     * Claude Code's running cost for the session (a `cost-state` record). `models` = per model id the token counts
+     * (in/out/cr/cw5/cw1h) and costUSD; `spaced` writes it with spaces after colons.
+     */
+    costState({ models = {}, total, unknown = false, spaced = false, session = sid }: { models?: Record<string, { in?: number; out?: number; cr?: number; cw5?: number; cw1h?: number; cost: number }>; total?: number; unknown?: boolean; spaced?: boolean; session?: string } = {}) {
+      const modelUsage = Object.fromEntries(Object.entries(models).map(([m, u]) => [m, {
+        inputTokens: u.in || 0, outputTokens: u.out || 0, thinkingTokens: 0, cacheReadInputTokens: u.cr || 0, cacheCreationInputTokens: (u.cw5 || 0) + (u.cw1h || 0),
+        cacheCreationEphemeral5mInputTokens: u.cw5 || 0, cacheCreationEphemeral1hInputTokens: u.cw1h || 0, webSearchRequests: 0, costUSD: u.cost,
+      }]));
+      const rec = { type: 'cost-state', sessionId: session, totalCostUSD: total ?? Object.values(models).reduce((a, u) => a + u.cost, 0), totalAPIDuration: 1, modelUsage, hasUnknownModelCost: unknown };
+      lines.push(spaced ? JSON.stringify(rec, null, 1).replace(/\s*\n\s*/g, ' ') : JSON.stringify(rec));
       return w;
     },
     /** What Claude Code writes when you type /model: local command output, before any reply. */
@@ -63,10 +76,11 @@ function session(root: string, project: string, sid: string) {
   return w;
 }
 
-/** ~/.claude.json with a price table and cached utilization. */
-function claudeJson(home: string, { prices = {}, util = null, projects = null }: { prices?: Record<string, unknown>; util?: { fetchedAt: number; five: unknown; week: unknown } | null; projects?: Record<string, unknown> | null } = {}) {
+/** ~/.claude.json with a price table and cached utilization; `signedIn` adds the account record (default: none, like an API-key setup). */
+function claudeJson(home: string, { prices = {}, util = null, projects = null, signedIn = false }: { prices?: Record<string, unknown>; util?: { fetchedAt: number; five: unknown; week: unknown } | null; projects?: Record<string, unknown> | null; signedIn?: boolean } = {}) {
   const d: Record<string, unknown> = { additionalModelCostsCache: prices };
   if (projects) d.projects = projects;
+  if (signedIn) d.oauthAccount = { accountUuid: 'test' }; // a Claude account is signed in: plan limits apply
   if (util) d.cachedUsageUtilization = { fetchedAtMs: util.fetchedAt, accountUuid: 'test', utilization: { five_hour: util.five, seven_day: util.week } };
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify(d));
 }
