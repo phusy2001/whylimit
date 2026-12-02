@@ -4,6 +4,12 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-02
+
+### Changed
+
+- **Status bar goes idle after 10 minutes** without writes to any session, instead of 2 hours. It no longer shows the size of a session that was closed a while ago.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added
