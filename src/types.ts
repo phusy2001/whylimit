@@ -544,7 +544,7 @@ export type ViewModel = Omit<ComputeResult, 'state'> & { t: Texts, state: PanelS
 
 
 // ---- extension.ts ---------------------------------------------------------------------------------
-/** Panel (ui/client.js) -> extension.js. */
+/** Panel (ui/client.js) -> extension. */
 export type WebviewMessage = { c: 'days', v: number } | { c: 'scope', v: string } | { c: 'lang' } | { c: 'session', v: string } | { c: 'copy', v: unknown }   | { c: 'calibrate' } | { c: 'export' } | { c: 'guard', v: boolean } | { c: 'keepHistory' } | { c: 'openSettings' } | { c: 'refresh' }   | { c: 'apply', v: { id: string, server?: string | null } } | { c: 'untrack', v: string };
 
 /** A ComputeResult with the panel's extra state. */
