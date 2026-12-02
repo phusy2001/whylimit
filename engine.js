@@ -17,7 +17,7 @@ const history = require('./history');
 const DAY = A.DAY;
 const LEARN_EVERY_MS = 30 * 60e3;
 const ACTIVE_MS = 10 * 60e3;   // a session written in the last 10 minutes counts as running
-const IDLE_MS = 2 * 3600e3;    // nothing written for 2 hours: the status bar goes idle
+const IDLE_MS = 10 * 60e3;     // nothing written for 10 minutes: the status bar goes idle
 
 const projectFilter = (c) => (c.scope === 'workspace' && c.workspace ? c.workspace.replace(/[^a-zA-Z0-9]/g, '-') : '');
 /**
@@ -178,7 +178,7 @@ function compute(c0, input = {}) {
 }
 
 /**
- * Status bar: every main session written in the last 10 minutes (or the latest within 2 hours),
+ * Status bar: every main session written in the last 10 minutes,
  * each with its own model's thresholds, plus the quota. input = { calib }.
  */
 function status(c0, input = {}) {

@@ -89,14 +89,14 @@ This downloads Microsoft's official packaging tool (`@vscode/vsce`) the first ti
 
 ## Status bar
 
-The status bar item shows the size of the conversation you are working in right now: the main sessions of the open project (or of any project when the panel's scope is *All projects*) written in the last 10 minutes. When nothing was written in the last 10 minutes, it shows the most recent session of the last 2 hours.
+The status bar item shows the size of the conversation you are working in right now: the main sessions of the open project (or of any project when the panel's scope is *All projects*) written in the last 10 minutes.
 
 | Text | Colour | Meaning |
 |---|---|---|
 | `Chat: 87k` | Normal | Below the yellow threshold |
 | `Long chat: 120k` | Yellow | At or above the yellow threshold (100k by default) |
 | `Too long: 160k · /compact` | Red | At or above the red threshold (150k by default) |
-| `WhyLimit` | Normal | No session was active in the last 2 hours |
+| `WhyLimit` | Normal | No session was active in the last 10 minutes |
 
 - **Several sessions at once:** the item shows the session that costs most per turn (the highest colour, then the longest), with the number of other running sessions, for example `Too long: 160k (+2)`. The tooltip lists every running session with its title, length and model.
 - **Thresholds** are WhyLimit's own, not official limits. They can be set in Settings or adjusted automatically per model; see [Conversation-length thresholds](#conversation-length-thresholds).
@@ -478,7 +478,7 @@ It starts a separate VS Code instance from the VS Code already installed (nothin
 
 | Symptom | Cause and fix |
 |---|---|
-| Status bar shows only `WhyLimit` | No session was active in the last 2 hours. Start or continue a Claude Code session in this folder |
+| Status bar shows only `WhyLimit` | No session was active in the last 10 minutes. Start or continue a Claude Code session in this folder |
 | Status bar still shows the size from before `/compact` | Run **Developer: Reload Window** to load the current version, which reads the compaction record |
 | New settings (e.g. Context Warn K) are missing in Settings | Reload the window after updating the extension |
 | The panel looks outdated after editing the code | Reload the window. Code changes are only picked up on reload |
