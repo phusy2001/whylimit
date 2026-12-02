@@ -4,6 +4,8 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
 ### Added
 
 - **ESLint** (`npm run lint`, `eslint.config.js`). `npm run package` runs the lint and the unit tests before building the `.vsix`.
