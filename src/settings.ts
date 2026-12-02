@@ -7,7 +7,7 @@ import { execFile } from 'child_process';
 import { SETTINGS, GUARD_LOG } from './paths';
 import { DAY } from './constants';
 import type { ClaudeSettings } from './types';
-/** the parsed file, {} when it does not exist; throws when it is not valid JSON. */
+/** The parsed file, `{}` when it does not exist; throws when it is not valid JSON. */
 function readSettings(): ClaudeSettings {
   if (!fs.existsSync(SETTINGS)) return {};
   return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'));
@@ -21,12 +21,12 @@ function writeSettings(s: ClaudeSettings) {
 }
 
 /** Is this hook entry WhyLimit's guard? */
-const isGuard = (h: { command?: unknown; }| null | undefined) => !!h && typeof h.command === 'string' && h.command.includes('bash-guard.js') && h.command.includes('whylimit');
+const isGuard = (h: { command?: unknown } | null | undefined) => !!h && typeof h.command === 'string' && h.command.includes('bash-guard.js') && h.command.includes('whylimit');
 
 function guardInstalled() {
   try {
     const s = readSettings();
-    return ((s.hooks && s.hooks.PostToolUse) || []).some((m: { hooks?: any[]; }) => (m.hooks || []).some(isGuard));
+    return ((s.hooks && s.hooks.PostToolUse) || []).some((m: { hooks?: any[] }) => (m.hooks || []).some(isGuard));
   } catch { return false; }
 }
 
@@ -45,7 +45,7 @@ function guardCount(now = Date.now()) {
  */
 function withGuard(s: ClaudeSettings, on: boolean, node?: string | null, script?: string) {
   s.hooks = s.hooks || {};
-  const list: { matcher?: string; hooks: any[]; }[] = (s.hooks.PostToolUse || []).map((m: { hooks?: any[]; }) => ({ ...m, hooks: (m.hooks || []).filter((h) => !isGuard(h)) })).filter((m: { hooks: any[]; }) => m.hooks.length);
+  const list: { matcher?: string; hooks: any[] }[] = (s.hooks.PostToolUse || []).map((m: { hooks?: any[] }) => ({ ...m, hooks: (m.hooks || []).filter((h) => !isGuard(h)) })).filter((m: { hooks: any[] }) => m.hooks.length);
   if (on) list.push({ matcher: 'Bash', hooks: [{ type: 'command', command: `"${node}" "${script}"` }] });
   if (list.length) s.hooks.PostToolUse = list; else delete s.hooks.PostToolUse;
   if (!Object.keys(s.hooks).length) delete s.hooks;

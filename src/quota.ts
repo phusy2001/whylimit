@@ -10,13 +10,13 @@
 // divided by the %. Several points give a median budget and a spread (how much they disagree).
 // The current % is the latest real % plus usage since then, or usage in the window / budget.
 import { HOUR, DAY, WEEK } from './constants';
-import type { CachedUtilization, CalibPoint, CostPoint, Quota, QuotaWindow } from './types';
+import type { CachedUtilization, CalibPoint, CostPoint, LiveWindow, PacedWindow, Quota, QuotaWindow } from './types';
 const FIVE = 5 * HOUR;
 const MIN_PCT = 5;      // points below this % are too noisy to estimate a budget from
 const MAX_POINTS = 8;   // most recent points used for the budget
 
 /** Prefix sums over request costs so any [a, b) window sums in O(log n). */
-function costIndex(times: CostPoint[]| null | undefined) {
+function costIndex(times: CostPoint[] | null | undefined) {
   const s = [...(times || [])].sort((a, b) => a[0] - b[0]);
   const ts = s.map((x) => x[0]);
   const pre = [0];
@@ -34,7 +34,7 @@ const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return
  * Budget for one limit from calibration points.
  * windowOf(point) returns [start, end] of the limit window that the point's % refers to.
  */
-function budgetFrom(points: { t: number; pct: number; resetsAt?: number | null; }[], idx: ReturnType<typeof costIndex>, windowOf: (p: any) => [number,number]| null) {
+function budgetFrom(points: { t: number; pct: number; resetsAt?: number | null }[], idx: ReturnType<typeof costIndex>, windowOf: (p: any) => [number, number] | null) {
   const est = [];
   for (const p of points.slice(-MAX_POINTS * 3)) {
     const w = windowOf(p);
@@ -58,17 +58,17 @@ function budgetFrom(points: { t: number; pct: number; resetsAt?: number | null; 
  * }
  * livePct = best estimate of the % used right now. `estimated` = livePct includes usage after the last real figure.
  */
-function estimateQuota({ times, calib = [], now = Date.now(), midnight }: { times: CostPoint[]; calib?: CalibPoint[]; now?: number; midnight?: number; }): Quota {
+function estimateQuota({ times, calib = [], now = Date.now(), midnight }: { times: CostPoint[] | null; calib?: CalibPoint[]; now?: number; midnight?: number }): Quota {
   const idx = costIndex(times);
   const pts = [...calib].sort((a, b) => a.t - b.t);
-  const weekPts = pts.filter((p) => p.week).map((p) => ({ t: p.t, pct: p.week.pct, resetsAt: p.week.resetsAt, kind: p.kind }));
-  const fivePts = pts.filter((p) => p.five && p.five.resetsAt).map((p) => ({ t: p.t, pct: p.five.pct, resetsAt: p.five.resetsAt }));
+  const weekPts = pts.flatMap((p) => p.week ? [{ t: p.t, pct: p.week.pct, resetsAt: p.week.resetsAt, kind: p.kind }] : []);
+  const fivePts = pts.flatMap((p) => p.five && p.five.resetsAt ? [{ t: p.t, pct: p.five.pct, resetsAt: p.five.resetsAt }] : []);
 
   // Fixed window ending at the reset time when known; otherwise a rolling 7 days (manual points).
   const wb = budgetFrom(weekPts, idx, (p) => [p.resetsAt ? p.resetsAt - WEEK : p.t - WEEK, p.t]);
   const fb = budgetFrom(fivePts, idx, (p) => [p.resetsAt - FIVE, p.t]);
 
-  const live = (last: { t: number; pct: number; resetsAt?: number | null; }| undefined, period: number, b: ReturnType<typeof budgetFrom>): QuotaWindow| null => {
+  const live = (last: { t: number; pct: number; resetsAt?: number | null } | undefined, period: number, b: ReturnType<typeof budgetFrom>): QuotaWindow | null => {
     if (!last) return null;
     const fetchedAt = last.t;
     let start, realPct = null, resetsAt = last.resetsAt || null;
@@ -93,14 +93,15 @@ function estimateQuota({ times, calib = [], now = Date.now(), midnight }: { time
     week.todayPct = (100 * idx.sum(md, now)) / wb.budget;
     week.safePct = 100 / 7;
     const perDay = (100 * idx.sum(now - WEEK, now)) / wb.budget / 7;
-    week.daysLeft = week.livePct >= 100 ? 0 : perDay > 0 ? (100 - week.livePct) / perDay : null;
+    const live = week.livePct ?? 0;
+    week.daysLeft = live >= 100 ? 0 : perDay > 0 ? (100 - live) / perDay : null;
   }
   const lastPt = pts[pts.length - 1] || null;
   return { five, week, lastCalibration: lastPt ? lastPt.t : null, source: lastPt ? lastPt.kind : null };
 }
 
 /** Add an automatic point from Claude Code's cached utilization, if it is new. Returns the new list or null. */
-function ingestAuto(calib: CalibPoint[], util: CachedUtilization| null, now = Date.now()) {
+function ingestAuto(calib: CalibPoint[], util: CachedUtilization | null, now = Date.now()) {
   if (!util || !util.fetchedAt) return null;
   if (calib.some((p) => p.kind === 'auto' && p.t === util.fetchedAt)) return null;
   const next = [...calib, { t: util.fetchedAt, kind: 'auto', week: util.week || null, five: util.five || null }];
@@ -112,4 +113,9 @@ function prune(calib: CalibPoint[], now = Date.now()) {
   return calib.filter((p) => now - p.t < 30 * DAY).sort((a, b) => a.t - b.t).slice(-200);
 }
 
-export { estimateQuota, ingestAuto, prune, costIndex, FIVE, WEEK };
+/** A window whose live % is known. */
+const isLive = (w: QuotaWindow | null | undefined): w is LiveWindow => !!w && w.livePct != null;
+/** A live window that also has today's use and the daily pace (the weekly limit, once a budget is known). */
+const isPaced = (w: QuotaWindow | null | undefined): w is PacedWindow => isLive(w) && w.todayPct != null && w.safePct != null;
+
+export { isLive, isPaced, estimateQuota, ingestAuto, prune, costIndex, FIVE, WEEK };

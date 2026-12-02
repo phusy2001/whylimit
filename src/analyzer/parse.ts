@@ -6,7 +6,10 @@ import { DAY } from '../constants';
 import { IMAGE_CHARS } from './util';
 import { toolDetail } from './tools';
 import { splitBaseline } from './baseline';
-import type { Compact, Prompt, Req, TranscriptFile } from '../types';
+import type { Compact, Prompt, Req, TranscriptFile, Usage } from '../types';
+
+/** A reply while its transcript is being read: `usage` is still missing until a record carries it. */
+type PendingReq = Omit<Req, 'usage'> & { usage: Usage | null };
 const MAX_DAYS = 60;  // never load older than this
 const cache: Map<string, TranscriptFile> = new Map();
 function resultChars(content: any) {
@@ -47,10 +50,10 @@ function forEachLine(file: string, fn: (line: string) => void) {
 function loadFile(file: string, mtimeMs: number): TranscriptFile {
   const hit = cache.get(file);
   if (hit && hit.mtimeMs === mtimeMs) return hit;
-  const reqs: Map<string, Req> = new Map();
+  const reqs: Map<string, PendingReq> = new Map();
   const results: Map<string, number> = new Map();
   let title = '', branch = '', cwd = '', firstAssistantSeen = false;
-  let shape: { system?: { text?: string; }[]; tools?: { name: string; }[]; }| null = null;
+  let shape: { system?: { text?: string }[]; tools?: { name: string }[]; } | null = null;
   const blobs: string[] = [];
   const prompts: Prompt[] = [];
   const compacts: Compact[] = [];
@@ -115,7 +118,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
   try { forEachLine(file, onLine); } catch { return { mtimeMs, reqs: [], results, title, prompts, branch, cwd, baseline: null, compacts, fmt: { assistant: 0, usable: 0 } }; }
   const val = {
     mtimeMs, title, branch, cwd, prompts: prompts.slice(-8), results, compacts, fmt,
-    reqs: [...reqs.values()].filter((r) => r.usage).sort((a, b) => a.t - b.t),
+    reqs: [...reqs.values()].filter((r): r is Req => !!r.usage).sort((a, b) => a.t - b.t),
     baseline: shape ? splitBaseline(shape, blobs) : null,
   };
   cache.set(file, val);

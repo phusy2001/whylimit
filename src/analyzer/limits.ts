@@ -10,13 +10,13 @@ import { projectFiles } from './roots';
 import { loadFile } from './parse';
 import type { CompactStats, Limits } from '../types';
 const DEFAULT_LIM = { warn: 100e3, alert: 150e3 };
-const manualLim: { warn: number; alert: number; } = { warn: 0, alert: 0 };
+const manualLim: { warn: number; alert: number } = { warn: 0, alert: 0 };
 let learnedFull: Record<string, CompactStats> = {}; // model -> { at (median), min, max, n } of Claude's auto-compaction points (tokens)
 function setContextLimits(warnK: unknown, alertK: unknown) {
   manualLim.warn = Number(warnK) > 0 ? Number(warnK) * 1000 : 0;
   manualLim.alert = Number(alertK) > 0 ? Number(alertK) * 1000 : 0;
 }
-function setLearnedLimits(map: Record<string, number | CompactStats>| null | undefined) {
+function setLearnedLimits(map: Record<string, number | CompactStats> | null | undefined) {
   learnedFull = {};
   for (const [m, v] of Object.entries(map || {})) learnedFull[m] = typeof v === 'number' ? { at: v, min: v, max: v, n: 1 } : v;
 }
@@ -64,6 +64,6 @@ function learnCompactPoints(days = 30) {
 }
 const SOFT_CTX = DEFAULT_LIM.warn; // kept for export compatibility
 /** Context-length bucket for re-read cost; 'long' is at or above the model's alert threshold. */
-const bucketOf = (ctx: number, L: { warn: number; alert: number; }) => (ctx >= L.alert ? 'long' : ctx >= L.warn ? 'high' : ctx >= L.warn / 2 ? 'mid' : 'short');
+const bucketOf = (ctx: number, L: { warn: number; alert: number }) => (ctx >= L.alert ? 'long' : ctx >= L.warn ? 'high' : ctx >= L.warn / 2 ? 'mid' : 'short');
 
 export { setContextLimits, setLearnedLimits, limitsFor, learnCompactPoints, bucketOf, SOFT_CTX };

@@ -1,12 +1,11 @@
-'use strict';
 // settings.json handling: the reminder hook is added and removed without touching other hooks.
-const { setup } = require('./fixtures');
+import { setup } from './fixtures';
+import * as fs from 'fs';
+import * as path from 'path';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 const home = setup();
-const fs = require('fs');
-const path = require('path');
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const S = require('../src/settings');
+const S = require('../src/settings') as typeof import('../src/settings');
 
 const file = path.join(home, '.claude', 'settings.json');
 const guard = { type: 'command', command: '"/usr/bin/node" "/x/whylimit/dist/hooks/bash-guard.js"' };

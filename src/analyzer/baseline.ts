@@ -5,7 +5,7 @@ const MARKERS = [
   ['deferred tools', 'mcpList'], ['MCP Server Instructions', 'mcpInstr'],
   ['Available agent types', 'agents'], ['skills are available', 'skills'],
 ];
-function splitBaseline(shape: { system?: { text?: string; }[]; tools?: { name: string; }[]; }, blobs: string[]): Record<string, number> {
+function splitBaseline(shape: { system?: { text?: string }[]; tools?: { name: string }[]; }, blobs: string[]): Record<string, number> {
   const parts: Record<string, number> = {};
   for (const b of shape.system || []) add(parts, 'system', (b.text || '').length);
   for (const t of shape.tools || []) add(parts, 'tooldef:' + t.name, JSON.stringify(t).length);

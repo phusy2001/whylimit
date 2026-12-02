@@ -1,14 +1,14 @@
-// Everything that reads transcripts, with no VS Code dependency. extension.js calls these functions
-// through worker.js, so heavy analysis runs on a background thread and never freezes VS Code.
+// Everything that reads transcripts, with no VS Code dependency. extension.ts calls these functions
+// through worker.ts, so heavy analysis runs on a background thread and never freezes VS Code.
 // Each call receives the settings it needs (`conf`) and the stored state it needs (`input`),
-// and returns plain data; extension.js persists whatever comes back.
+// and returns plain data; extension.ts persists whatever comes back.
 //
 // conf = { workspace, projectName, scope: 'workspace' | 'all', days, extraDirs, warnK, alertK, routineSkills }
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as A from './analyzer';
-import { buildReport, beforeAfter, fiveHourBlocks, RULE_MARKER } from './report';
+import { buildReport, beforeAfter, fiveHourBlocks, actionKey, actionServer, RULE_MARKER } from './report';
 import { estimateQuota, ingestAuto } from './quota';
 import { readClaudeState, retention } from './claude-state';
 import * as history from './history';
@@ -26,13 +26,13 @@ const projectFilter = (c: Pick<Config, 'scope'|'workspace'>) => (c.scope === 'wo
  * The open folder has never been used with Claude Code: show all projects instead of an empty page.
  * Returns the conf to use and whether it fell back.
  */
-function effective(c: Config): { c: Config; fellBack: boolean; } {
+function effective(c: Config): { c: Config; fellBack: boolean } {
   const pf = projectFilter(c);
   if (!pf) return { c, fellBack: false };
   let has = true; try { has = A.projectFiles(pf).length > 0; } catch { /* keep the project */ }
   return has ? { c, fellBack: false } : { c: { ...c, scope: 'all' }, fellBack: true };
 }
-const aliasOf = (c: { projectName?: string; }) => (c.projectName ? '-' + c.projectName.replace(/[^a-zA-Z0-9]/g, '-') : '');
+const aliasOf = (c: { projectName?: string }) => (c.projectName ? '-' + c.projectName.replace(/[^a-zA-Z0-9]/g, '-') : '');
 
 // ---------------------------------------------------------------- configuration
 let learnedAt = 0; let learnedKey = '';
@@ -49,7 +49,7 @@ function configure(c: Pick<Config, 'extraDirs'|'projectName'|'warnK'|'alertK'>) 
 }
 
 // ---------------------------------------------------------------- quota
-let quotaCache: { at: number; key: string; times: CostPoint[]| null; } = { at: 0, key: '', times: null };
+let quotaCache: { at: number; key: string; times: CostPoint[] | null } = { at: 0, key: '', times: null };
 /** Request times of the last 14 days, all projects (the limit is account-wide). */
 function quotaTimes(c: Pick<Config, 'extraDirs'|'routineSkills'>, maxAgeMs: number) {
   const key = JSON.stringify(c.extraDirs || []);
@@ -59,7 +59,7 @@ function quotaTimes(c: Pick<Config, 'extraDirs'|'routineSkills'>, maxAgeMs: numb
   return quotaCache.times;
 }
 /** Adds Claude Code's newest real figure to the comparison points; `changed` tells the caller to store them. */
-function syncCalib(calib: CalibPoint[]| undefined): { calib: CalibPoint[]; changed: boolean; } {
+function syncCalib(calib: CalibPoint[] | undefined): { calib: CalibPoint[]; changed: boolean } {
   try {
     const next = ingestAuto(calib || [], readClaudeState().util);
     return next ? { calib: next, changed: true } : { calib: calib || [], changed: false };
@@ -77,20 +77,22 @@ const RULE_SIGNS: Record<string, RegExp> = {
 const normName = (s: unknown) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const sameServer = (a: unknown, b: unknown) => { const x = normName(a), y = normName(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
 
-function claudeMdTexts(c: { workspace?: string; }): { text: string; mtime: number; }[] {
+function claudeMdTexts(c: { workspace?: string }): { text: string; mtime: number }[] {
   const ws = c.workspace;
-  const files = [P.CLAUDE_MD, ws && path.join(ws, 'CLAUDE.md'), ws && path.join(ws, '.claude', 'CLAUDE.md')].filter(Boolean);
-  return files.map((f) => { try { return { text: fs.readFileSync(f, 'utf8'), mtime: fs.statSync(f).mtimeMs }; } catch { return null; } }).filter(Boolean);
+  const files = [P.CLAUDE_MD, ws && path.join(ws, 'CLAUDE.md'), ws && path.join(ws, '.claude', 'CLAUDE.md')].filter((f): f is string => !!f);
+  const out: { text: string; mtime: number }[] = [];
+  for (const f of files) { try { out.push({ text: fs.readFileSync(f, 'utf8'), mtime: fs.statSync(f).mtimeMs }); } catch { /* missing */ } }
+  return out;
 }
 
 /** New auto-detected entries for the suggestions on screen (not yet tracked, not dismissed). */
-function detectDone(c: Pick<Config, 'workspace'>, rep: Pick<Report, 'actions'>, R: Pick<AnalysisResult, 'latestBaseline'>, applied: AppliedEntry[]| undefined, dismissed: string[]| undefined): AppliedEntry[] {
+function detectDone(c: Pick<Config, 'workspace'>, rep: Pick<Report, 'actions'>, R: Pick<AnalysisResult, 'latestBaseline'>, applied: AppliedEntry[] | undefined, dismissed: string[] | undefined): AppliedEntry[] {
   const have = new Set((applied || []).map((x) => x.key));
   const skip = new Set(dismissed || []);
-  let texts: { text: string; mtime: number; }[]| null = null;
+  let texts: { text: string; mtime: number }[] | null = null;
   const added: AppliedEntry[] = [];
   for (const a of rep.actions) {
-    const key = a.id + (a.server ? ':' + a.server : '');
+    const key = actionKey(a);
     if (have.has(key) || skip.has(key)) continue;
     let at = 0; let how = '';
     if (RULE_SIGNS[a.id]) {
@@ -103,11 +105,12 @@ function detectDone(c: Pick<Config, 'workspace'>, rep: Pick<Report, 'actions'>, 
       const off = (readClaudeState().mcpDisabled || {})[c.workspace] || [];
       const inBaseline = (names: string[]) => names.some((n) => sameServer(n, a.server));
       const baseNames = R.latestBaseline ? Object.keys(R.latestBaseline.parts).filter((k) => k.startsWith('mcpInstr:') || k.startsWith('mcpList:')).map((k) => k.split(':').slice(1).join(':')) : [];
+      const missing = R.latestBaseline && baseNames.length && !inBaseline(baseNames) ? R.latestBaseline : null;
       if (off.some((n) => sameServer(n, a.server))) {
-        at = R.latestBaseline && baseNames.length && !inBaseline(baseNames) ? R.latestBaseline.t : Date.now(); how = 'settings';
-      } else if (baseNames.length && !inBaseline(baseNames)) { at = R.latestBaseline.t; how = 'startup'; }
+        at = missing ? missing.t : Date.now(); how = 'settings';
+      } else if (missing) { at = missing.t; how = 'startup'; }
     }
-    if (at) added.push({ key, a: { id: a.id, server: a.server || null }, at, auto: true, how });
+    if (at) added.push({ key, a: { id: a.id, server: actionServer(a) || null }, at, auto: true, how });
   }
   return added;
 }
@@ -115,7 +118,7 @@ function detectDone(c: Pick<Config, 'workspace'>, rep: Pick<Report, 'actions'>, 
 /** Before/after for each tracked entry; falls back to stored daily summaries when old transcripts are gone. */
 function evaluateApplied(c: Pick<Config, 'scope'|'workspace'|'projectName'|'routineSkills'>, list: AppliedEntry[]): AppliedView[] {
   const pf = projectFilter(c);
-  let stored: HistoryData| null = null;
+  let stored: HistoryData | null = null;
   return list.map((x) => {
     const daysSince = (Date.now() - x.at) / DAY;
     if (daysSince < 1) return { ...x, pending: true };
@@ -134,9 +137,9 @@ function evaluateApplied(c: Pick<Config, 'scope'|'workspace'|'projectName'|'rout
  * Problems that suggest Claude Code changed a format WhyLimit reads, so numbers may be wrong:
  * 'transcripts' = replies found but most lack the usage fields; 'claudeJson' = ~/.claude.json lacks every field used.
  */
-function formatIssues(R: { format?: Partial<AnalysisResult['format']>; }): string[] {
-  const out = [];
-  const f: Partial<AnalysisResult['format']> = R.format || {};
+function formatIssues(R: { format?: Partial<AnalysisResult['format']> }): string[] {
+  const out: string[] = [];
+  const f = { assistant: 0, usable: 0, ...R.format };
   if (f.assistant >= 20 && f.usable / f.assistant < 0.5) out.push('transcripts');
   try {
     if (fs.existsSync(P.CLAUDE_JSON) && !readClaudeState().known) out.push('claudeJson');
@@ -158,8 +161,8 @@ function compute(c0: Config, input: ComputeInput = {}): ComputeResult {
   const R = A.analyze({ days, projectFilter: pf, routineSkills: c.routineSkills });
   const prev = A.analyze({ days, offsetDays: days, projectFilter: pf, routineSkills: c.routineSkills });
   const sync = syncCalib(input.calib);
-  let Q: Quota| null = null;
-  let times: CostPoint[]| null = null;
+  let Q: Quota | null = null;
+  let times: CostPoint[] | null = null;
   try { times = quotaTimes(c, 0); Q = estimateQuota({ times, calib: sync.calib }); } catch { /* quota is optional */ }
   const rep = buildReport(R, prev, { quota: Q });
   try { rep.five = fiveHourBlocks(times); } catch { rep.five = null; }
@@ -184,7 +187,7 @@ function compute(c0: Config, input: ComputeInput = {}): ComputeResult {
  * Status bar: every main session written in the last 10 minutes,
  * each with its own model's thresholds, plus the quota. input = { calib }.
  */
-function status(c0: Config, input: { calib?: CalibPoint[]; } = {}): StatusResult {
+function status(c0: Config, input: { calib?: CalibPoint[] } = {}): StatusResult {
   configure(c0);
   const { c } = effective(c0);
   const pf = projectFilter(c);
@@ -199,7 +202,7 @@ function status(c0: Config, input: { calib?: CalibPoint[]; } = {}): StatusResult
     return { sid: s.sid, title: s.title, ctx: s.ctx, model: s.model, ageMs: s.ageMs, compacted: !!s.compacted, level, lim: { warn: lim.warn, alert: lim.alert, source: lim.source, fullK: lim.fullK, minK: lim.minK, maxK: lim.maxK } };
   });
   const sync = syncCalib(input.calib);
-  let Q: Quota| null = null;
+  let Q: Quota | null = null;
   try { Q = estimateQuota({ times: quotaTimes(c, 2 * 60e3), calib: sync.calib }); } catch { /* ignore */ }
   const defaults = A.limitsFor(null);
   let signedIn = null; try { signedIn = readClaudeState().signedIn; } catch { /* ignore */ }

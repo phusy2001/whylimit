@@ -1,13 +1,13 @@
 // Turns raw analyzer numbers into a language-neutral, human-level report.
-// All user-facing text lives in i18n.js; this file only emits ids + numbers.
+// All user-facing text lives in i18n/; this file only emits ids + numbers.
 
 // [warn, bad] thresholds, in % (baseline: k tokens)
 import { DAY, RANK } from './constants';
-import type { ActionItem, AnalysisResult, BaselineView, Chart, CostPoint, FiveBlocks, Level, Metric, MetricSource as Src, Quota, Report } from './types';
-const LIMITS: Record<string, [number, number]> = {
+import type { ActionItem, AnalysisResult, BaselineView, Chart, CostPoint, FiveBlocks, Level, Metric, MetricId, MetricOf, MetricSource as Src, Quota, Report } from './types';
+const LIMITS: Record<MetricId, [number, number]> = {
   longCtx: [15, 30], baseline: [30, 60], bigModel: [30, 60], subagents: [20, 40], output: [20, 35],
 };
-const level = (v: number, [warn, bad]: [number,number]): Level => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
+const level = (v: number, [warn, bad]: [number, number]): Level => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
 
 const SNIPPETS: Record<string, string> = {
   bash: 'When running shell commands that may print a lot, limit the output (e.g. `| head -50`, `| tail -50`, or `| grep`) instead of printing everything.',
@@ -26,7 +26,7 @@ const driverShare = (R: Src, id: string) => (100 * ((R.drivers[id] && R.drivers[
 const pctOf = (R: Src, v: number | undefined) => (100 * (v || 0)) / (R.total || 1);
 
 /** The number an action is meant to lower; used for before/after tracking. Lower is better. */
-function metricFor(a: { id: string; server?: string; }, R: Src): { kind: 'pct'|'k'; v: number; }| null {
+function metricFor(a: { id: string; server?: string | null }, R: Src): { kind: 'pct' | 'k'; v: number } | null {
   switch (a.id) {
     case 'compact': return { kind: 'pct', v: pctOf(R, R.cacheReadByCtx.long) };
     case 'bash': return { kind: 'pct', v: driverShare(R, 'tool:Bash') };
@@ -44,11 +44,16 @@ function metricFor(a: { id: string; server?: string; }, R: Src): { kind: 'pct'|'
 
 const norm = (s: unknown) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
-function baselineGroups(B: AnalysisResult['latestBaseline']): BaselineView| null {
+/** The MCP server a suggestion is about, if any. */
+const actionServer = (a: ActionItem) => (a.id === 'mcp' ? a.server : undefined);
+/** Identity of a suggestion: its id, plus the server for MCP ones (`mcp:name`). */
+const actionKey = (a: ActionItem) => a.id + (actionServer(a) ? ':' + actionServer(a) : '');
+
+function baselineGroups(B: AnalysisResult['latestBaseline']): BaselineView | null {
   if (!B) return null;
   const totalChars = Object.values(B.parts).reduce((a, b) => a + b, 0) || 1;
   const tok = (c: number) => (c * B.tokens) / totalChars;
-  const G: Record<string, { id: string; tokens: number; items: Record<string, number>; }> = {};
+  const G: Record<string, { id: string; tokens: number; items: Record<string, number> }> = {};
   const put = (g: string, name: string, chars: number) => {
     const x = (G[g] ||= { id: g, tokens: 0, items: {} });
     x.tokens += tok(chars); if (name) x.items[name] = (x.items[name] || 0) + tok(chars);
@@ -73,21 +78,27 @@ function baselineGroups(B: AnalysisResult['latestBaseline']): BaselineView| null
 /** Cost on expensive models; summaries stored before this field existed hold Opus/Fable costs under `model`. */
 const bigOf = (R: Src) => (R.bigCost != null ? R.bigCost : ((R.model && R.model.opus) || 0) + ((R.model && R.model.fable) || 0));
 /**
- *
- *   the period before, for the trend
- *
+ * Turns an analysis into the language-neutral report. `prev` is the period before, for the trend.
  */
-function buildReport(R: AnalysisResult, prev: { total: number; }| null | undefined, { quota = null }: { quota?: Quota| null; } = {}): Report {
+function buildReport(R: AnalysisResult, prev: { total: number } | null | undefined, { quota = null }: { quota?: Quota | null } = {}): Report {
   const T = R.total || 1;
+  const ctx = R.ctx;
   const pct = (v: number | undefined) => (100 * (v || 0)) / T;
 
-  const metrics: Metric[] = [
-    { id: 'longCtx', value: pct(R.cacheReadByCtx.long) },
-    { id: 'baseline', value: R.baseline.n ? R.baseline.sum / R.baseline.n / 1000 : 0 },
-    { id: 'bigModel', value: pct(bigOf(R)), ref: R.tier && R.tier.ref, big: (R.tier && R.tier.big) || [], ratio: (R.tier && R.tier.ratio) || 0 },
-    { id: 'subagents', value: pct(R.agent.subagents) },
-    { id: 'output', value: pct(R.tokenType.output), thinkPct: pct(R.thinking) },
-  ].map((m) => ({ ...m, level: level(m.value, LIMITS[m.id]) }));
+  const lv = (id: MetricId, value: number): Level => level(value, LIMITS[id]);
+  const longCtx = pct(R.cacheReadByCtx.long);
+  const baseline = R.baseline.n ? R.baseline.sum / R.baseline.n / 1000 : 0;
+  const bigModel = pct(bigOf(R));
+  const subagents = pct(R.agent.subagents);
+  const output = pct(R.tokenType.output);
+  const m = {
+    longCtx: { id: 'longCtx', value: longCtx, level: lv('longCtx', longCtx) } as MetricOf<'longCtx'>,
+    baseline: { id: 'baseline', value: baseline, level: lv('baseline', baseline) } as MetricOf<'baseline'>,
+    bigModel: { id: 'bigModel', value: bigModel, level: lv('bigModel', bigModel), ref: R.tier ? R.tier.ref : null, big: (R.tier && R.tier.big) || [], ratio: (R.tier && R.tier.ratio) || 0 } as MetricOf<'bigModel'>,
+    subagents: { id: 'subagents', value: subagents, level: lv('subagents', subagents) } as MetricOf<'subagents'>,
+    output: { id: 'output', value: output, level: lv('output', output), thinkPct: pct(R.thinking) } as MetricOf<'output'>,
+  };
+  const metrics: Metric[] = [m.longCtx, m.baseline, m.bigModel, m.subagents, m.output];
 
   const worst = [...metrics].sort((a, b) => RANK[b.level] - RANK[a.level] || b.value / LIMITS[b.id][1] - a.value / LIMITS[a.id][1])[0];
   const healthy = worst.level === 'ok';
@@ -102,10 +113,9 @@ function buildReport(R: AnalysisResult, prev: { total: number; }| null | undefin
   })).sort((a, b) => b.share - a.share);
 
   const actions: ActionItem[] = [];
-  const m = Object.fromEntries(metrics.map((x) => [x.id, x]));
   // Every automatic compaction means the chat ran far past the alert threshold before anyone compacted it.
   const auto = R.autoCompact.n ? { n: R.autoCompact.n, preK: Math.round(R.autoCompact.preSum / R.autoCompact.n / 1000) } : null;
-  if (m.longCtx.level !== 'ok' || (auto && auto.n >= 2)) actions.push({ id: 'compact', saving: savingPct, auto, warnK: Math.round(R.ctx.warn / 1000), copy: '/compact' });
+  if (m.longCtx.level !== 'ok' || (auto && auto.n >= 2)) actions.push({ id: 'compact', saving: savingPct, auto, warnK: Math.round(ctx.warn / 1000), copy: '/compact' });
   for (const d of drivers.slice(0, 5)) {
     if (d.share < 12) continue;
     if (d.id === 'tool:Bash') actions.push({ id: 'bash', share: d.share, copy: askToSave(SNIPPETS.bash, 'bash') });
@@ -120,7 +130,7 @@ function buildReport(R: AnalysisResult, prev: { total: number; }| null | undefin
   const routineSaving = pct(R.routine.saving);
   if (routineSaving >= 1) actions.push({ id: 'routine', share: pct(R.routine.bigCost), saving: routineSaving, ref: m.bigModel.ref, big: m.bigModel.big, copy: '/model' });
   const seenA: Set<string> = new Set();
-  const uniq = actions.filter((a) => { const k = a.id + (a.server || ''); return seenA.has(k) ? false : seenA.add(k); });
+  const uniq = actions.filter((a) => { const k = a.id + (actionServer(a) || ''); return seenA.has(k) ? false : seenA.add(k); });
 
   let trend = null;
   if (prev && prev.total > 0) trend = { pct: ((R.total - prev.total) / prev.total) * 100, days: R.days, topSession: topSessions[0] || null };
@@ -155,7 +165,7 @@ function buildReport(R: AnalysisResult, prev: { total: number; }| null | undefin
   };
 
   return {
-    empty: !R.requests, days: R.days, ctxK: { warn: Math.round(R.ctx.warn / 1000), alert: Math.round(R.ctx.alert / 1000), source: R.ctx.source, fullK: R.ctx.fullK },
+    empty: !R.requests, days: R.days, ctxK: { warn: Math.round(ctx.warn / 1000), alert: Math.round(ctx.alert / 1000), source: ctx.source, fullK: ctx.fullK },
     headline: { healthy, cause: worst.id, savingPct },
     metrics, actions: uniq.slice(0, 5), topSessions, trend, quota: quota || { five: null, week: null }, chart, drivers,
     sessions: R.sessions, requests: R.requests, baselineK: Math.round(metrics[1].value), compactions: R.compactions, autoCompacts: R.autoCompact.n,
@@ -169,7 +179,7 @@ function buildReport(R: AnalysisResult, prev: { total: number; }| null | undefin
  * not published, so the current block is compared with the user's own past blocks.
  */
 const BLOCK_MS = 5 * 3600e3;
-function fiveHourBlocks(times: CostPoint[]| null | undefined, now = Date.now()): FiveBlocks {
+function fiveHourBlocks(times: CostPoint[] | null | undefined, now = Date.now()): FiveBlocks {
   const sorted = [...(times || [])].sort((a, b) => a[0] - b[0]);
   const blocks = [];
   for (const [t, c] of sorted) {
@@ -196,7 +206,7 @@ const MIN_REQUESTS = 30;
  * Compare a tracked action's metric before vs after it was applied. The measures are shares or
  * averages, so periods of different length compare fairly; `nBefore` / `nAfter` = Claude replies on each side.
  */
-function beforeAfter(a: { id: string; server?: string; }, before: Src, after: Src) {
+function beforeAfter(a: { id: string; server?: string | null }, before: Src, after: Src) {
   const b = metricFor(a, before), f = metricFor(a, after);
   if (!b || !f) return null;
   const diff = f.v - b.v;
@@ -207,4 +217,4 @@ function beforeAfter(a: { id: string; server?: string; }, before: Src, after: Sr
   return { kind: b.kind, before: b.v, after: f.v, verdict, nBefore, nAfter };
 }
 
-export { buildReport, beforeAfter, metricFor, fiveHourBlocks, LIMITS, SNIPPETS, RULE_MARKER, MIN_REQUESTS };
+export { buildReport, beforeAfter, metricFor, fiveHourBlocks, actionKey, actionServer, LIMITS, SNIPPETS, RULE_MARKER, MIN_REQUESTS };

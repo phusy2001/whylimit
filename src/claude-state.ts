@@ -10,12 +10,12 @@ import { CLAUDE_JSON, SETTINGS } from './paths';
 import type { ClaudeState, Price, UsageWindow } from './types';
 const DEFAULT_RETENTION_DAYS = 30;
 
-let cache: { mtimeMs: number; value: ClaudeState| null; } = { mtimeMs: -1, value: null };
+let cache: { mtimeMs: number; value: ClaudeState | null } = { mtimeMs: -1, value: null };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) ? v : null);
 
 /** Per-token prices for one model entry, or null when the entry is unusable. */
-function toPrice(e: Record<string, any>| null | undefined): Price| null {
+function toPrice(e: Record<string, any> | null | undefined): Price | null {
   if (!e || num(e.inputTokens) == null || num(e.outputTokens) == null) return null;
   const M = 1e6;
   const cw5 = num(e.promptCacheWriteTokens) ?? e.inputTokens * 1.25;
@@ -28,7 +28,7 @@ function toPrice(e: Record<string, any>| null | undefined): Price| null {
   };
 }
 
-function toWindow(w: Record<string, any>| null | undefined): UsageWindow| null {
+function toWindow(w: Record<string, any> | null | undefined): UsageWindow | null {
   if (!w || num(w.utilization) == null) return null;
   const resetsAt = Date.parse(w.resets_at);
   return { pct: w.utilization, resetsAt: isFinite(resetsAt) ? resetsAt : null };
@@ -43,7 +43,7 @@ function readClaudeState(): ClaudeState {
   if (cache.value && cache.mtimeMs === st.mtimeMs) return cache.value;
   let d: Record<string, any> = {}; try { d = JSON.parse(fs.readFileSync(CLAUDE_JSON, 'utf8')); } catch { /* keep empty */ }
   const prices: Record<string, Price> = {};
-  for (const [model, e] of Object.entries(d.additionalModelCostsCache || {})) {
+  for (const [model, e] of Object.entries<any>(d.additionalModelCostsCache || {})) {
     const p = toPrice(e); if (p) prices[model] = p;
   }
   let util = null;
@@ -62,8 +62,9 @@ function readClaudeState(): ClaudeState {
   // signedIn = Claude Code is signed in to a Claude account (plan limits apply); false usually means an API key,
   // which has no 5-hour or weekly limit. Only the presence of the account record is read.
   const signedIn = !!(d.oauthAccount && typeof d.oauthAccount === 'object');
-  cache = { mtimeMs: st.mtimeMs, value: { stamp: st.mtimeMs, prices, util, mcpDisabled, known, signedIn } };
-  return cache.value;
+  const value: ClaudeState = { stamp: st.mtimeMs, prices, util, mcpDisabled, known, signedIn };
+  cache = { mtimeMs: st.mtimeMs, value };
+  return value;
 }
 
 /** Transcript retention in days, and whether the user set it explicitly. */

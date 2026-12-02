@@ -53,7 +53,7 @@ function update({ analyze, retentionDays = 30, now = Date.now(), file = FILE }: 
 }
 
 /** Sum summaries into one object with the same shape (so report.metricFor can read it). */
-function merge(list: (Partial<DaySummary>&{ model?: Record<string, number>; })[]): DaySummary {
+function merge(list: (Partial<DaySummary>&{ model?: Record<string, number> })[]): DaySummary {
   const out: DaySummary = { total: 0, requests: 0, cacheReadByCtx: { long: 0 }, drivers: {}, baseline: { sum: 0, n: 0 }, bigCost: 0, routine: { bigCost: 0 }, autoCompacts: 0 };
   for (const x of list) {
     out.total += x.total || 0; out.requests += x.requests || 0; out.autoCompacts += x.autoCompacts || 0;
@@ -83,7 +83,7 @@ function range(data: HistoryData, fromMs: number, toMs: number, projectFilter = 
 }
 
 /** Weekly totals (weeks start on Monday) for the last `weeks` complete-or-current weeks that have stored days. */
-function weekly(data: HistoryData, { weeks = 26, projectFilter = '', alias = '', now = Date.now() }: { weeks?: number; projectFilter?: string; alias?: string; now?: number; } = {}) {
+function weekly(data: HistoryData, { weeks = 26, projectFilter = '', alias = '', now = Date.now() }: { weeks?: number; projectFilter?: string; alias?: string; now?: number } = {}) {
   const byWeek = new Map();
   for (const [k, projects] of Object.entries(data.days)) {
     const d = new Date(k + 'T12:00:00');

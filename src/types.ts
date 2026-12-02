@@ -1,7 +1,8 @@
 // Shared types: the shapes of the data that flow between the modules.
 // Referenced from JavaScript as `import('./types').Price`, and imported as types from TypeScript.
+import type { Texts } from './i18n/texts';
 
-/** $ per token */
+/** Price per token, in dollars. */
 export interface Price {
   in: number;
   cw5: number;
@@ -12,7 +13,7 @@ export interface Price {
 
 export type ModelPrice = Price & { source: 'table' | 'fallback' };
 
-/** one reply's token usage, as Claude Code writes it */
+/** One reply's token usage, as Claude Code writes it. */
 export interface Usage {
   input_tokens?: number;
   cache_read_input_tokens?: number;
@@ -22,7 +23,7 @@ export interface Usage {
   output_tokens_details?: { thinking_tokens?: number };
 }
 
-/** real % of a plan limit and when it resets */
+/** Real % of a plan limit and when it resets. */
 export interface UsageWindow {
   pct: number;
   resetsAt: number | null;
@@ -34,7 +35,7 @@ export interface CachedUtilization {
   week: UsageWindow | null;
 }
 
-/** what Claude Code caches in ~/.claude.json */
+/** What Claude Code caches in ~/.claude.json. */
 export interface ClaudeState {
   stamp: number;
   prices: Record<string, Price>;
@@ -44,10 +45,10 @@ export interface ClaudeState {
   signedIn: boolean | null;
 }
 
-/** [time ms, cost] of one request */
+/** [time ms, cost] of one request. */
 export type CostPoint = [number, number];
 
-/** a real % reading */
+/** A real % reading. */
 export interface CalibPoint {
   t: number;
   kind: string;
@@ -55,7 +56,13 @@ export interface CalibPoint {
   five: UsageWindow | null;
 }
 
-/** estimated state of the 5-hour or weekly limit (the weekly one also has todayPct, safePct, daysLeft) */
+/** A QuotaWindow whose live % is known. */
+export type LiveWindow = QuotaWindow & { livePct: number };
+
+/** A LiveWindow that also has today's use and the even daily pace (weekly limit with a budget). */
+export type PacedWindow = LiveWindow & { todayPct: number; safePct: number };
+
+/** Estimated state of the 5-hour or weekly limit (the weekly one also has todayPct, safePct, daysLeft). */
 export interface QuotaWindow {
   realPct: number | null;
   fetchedAt: number;
@@ -70,10 +77,10 @@ export interface QuotaWindow {
   daysLeft?: number | null;
 }
 
-/** ~/.claude/settings.json (only some keys are touched) */
+/** ~/.claude/settings.json (only some keys are touched). */
 export type ClaudeSettings = Record<string, any>;
 
-/** one stored day of one project */
+/** One stored day of one project. */
 export interface DaySummary {
   total: number;
   requests: number;
@@ -85,15 +92,15 @@ export interface DaySummary {
   autoCompacts: number;
 }
 
-/** ~/.claude/whylimit/daily.json */
+/** ~/.claude/whylimit/daily.json. */
 export interface HistoryData {
   version: 1;
   days: Record<string, Record<string, DaySummary>>;
 }
 
 
-// ---- transcripts (parse.js) -------------------------------------------------------------------
-/** one tool call of a reply; `key` = command/file/pattern */
+// ---- transcripts (parse.ts) -------------------------------------------------------------------
+/** One tool call of a reply; `key` = command/file/pattern. */
 export interface Call {
   id: string;
   name: string;
@@ -102,7 +109,7 @@ export interface Call {
   limited?: boolean;
 }
 
-/** one model reply (side = sub-agent) */
+/** One model reply (side = sub-agent). */
 export interface Req {
   t: number;
   usage: Usage;
@@ -114,7 +121,7 @@ export interface Req {
   session?: string;
 }
 
-/** a compaction; `pre` = context tokens before it */
+/** A compaction; `pre` = context tokens before it. */
 export interface Compact {
   t: number;
   trigger: 'manual' | 'auto';
@@ -126,7 +133,7 @@ export interface Prompt {
   text: string;
 }
 
-/** what loadFile returns */
+/** What loadFile returns. */
 export interface TranscriptFile {
   mtimeMs: number;
   title: string;
@@ -141,8 +148,8 @@ export interface TranscriptFile {
 }
 
 
-// ---- thresholds (limits.js) ---------------------------------------------------------------------
-/** auto-compaction points seen for a model (tokens) */
+// ---- thresholds (limits.ts) ---------------------------------------------------------------------
+/** Auto-compaction points seen for a model (tokens). */
 export interface CompactStats {
   at: number;
   min: number;
@@ -160,8 +167,8 @@ export interface Limits {
 }
 
 
-// ---- analysis result (analyze.js) ---------------------------------------------------------------
-/** a big step in a conversation's size */
+// ---- analysis result (analyze.ts) ---------------------------------------------------------------
+/** A big step in a conversation's size. */
 export interface Jump {
   turn: number;
   delta: number;
@@ -182,7 +189,7 @@ export interface SessionInfo {
   lim?: Limits;
 }
 
-/** what filled the context */
+/** What filled the context. */
 export interface Driver {
   cost: number;
   tokens: number;
@@ -227,7 +234,7 @@ export interface AnalysisResult {
   session: Record<string, number>;
   day: Record<string, number>;
   hour: Record<string, number>;
-  ctx: Limits | null;
+  ctx: Limits;
   modelCost: Record<string, number>;
   cacheReadByCtx: Record<string, number>;
   drivers: Record<string, Driver>;
@@ -252,33 +259,44 @@ export interface AnalysisResult {
 }
 
 
-// ---- report (report.js) -------------------------------------------------------------------------
+// ---- report (report.ts) -------------------------------------------------------------------------
 export type Level = 'ok' | 'warn' | 'bad';
 
-/** one health card */
-export interface Metric {
-  id: string;
+/** The fields every health card has. */
+interface MetricBase {
   value: number;
   level: Level;
-  ref?: string | null;
-  big?: string[];
-  ratio?: number;
-  thinkPct?: number;
 }
 
-/** a suggestion; which fields are set depends on `id` */
-export interface ActionItem {
-  id: string;
-  saving?: number;
-  share?: number;
-  auto?: { n: number, preK: number } | null;
-  warnK?: number;
-  copy?: string;
-  k?: number;
-  server?: string;
-  ref?: string | null;
-  big?: string[];
-}
+/** One health card; the fields depend on `id`. */
+export type Metric =
+  | (MetricBase & { id: 'longCtx' })
+  | (MetricBase & { id: 'baseline' })
+  | (MetricBase & { id: 'bigModel'; ref: string | null; big: string[]; ratio: number })
+  | (MetricBase & { id: 'subagents' })
+  | (MetricBase & { id: 'output'; thinkPct: number });
+
+/** The ids of the health cards. */
+export type MetricId = Metric['id'];
+
+/** A health card of the given kind. */
+export type MetricOf<K extends MetricId> = Extract<Metric, { id: K }>;
+
+/** A suggestion; the fields depend on `id`. */
+export type ActionItem =
+  | { id: 'compact'; saving: number; auto: { n: number; preK: number } | null; warnK: number; copy: string }
+  | { id: 'bash'; share: number; copy: string }
+  | { id: 'read'; share: number; copy: string }
+  | { id: 'assistant'; share: number; copy: string }
+  | { id: 'baseline'; k: number; copy: string }
+  | { id: 'mcp'; server: string; share: number; copy: string }
+  | { id: 'fresh'; share: number }
+  | { id: 'agent'; share: number }
+  | { id: 'model'; share: number; ref: string | null | undefined; copy: string }
+  | { id: 'routine'; share: number; saving: number; ref: string | null | undefined; big: string[]; copy: string };
+
+/** A suggestion of the given kind. */
+export type ActionOf<K extends ActionItem['id']> = Extract<ActionItem, { id: K }>;
 
 export interface TopSession {
   id: string;
@@ -316,7 +334,7 @@ export interface DriverRow {
   carried: number;
 }
 
-/** estimateQuota result */
+/** EstimateQuota result. */
 export interface Quota {
   five: QuotaWindow | null;
   week: QuotaWindow | null;
@@ -345,19 +363,17 @@ export interface Culprits {
   routine: { share: number, bigShare: number, saving: number, simple: number, ref?: string | null, big?: string[], bySkill: { skill: string, share: number }[] };
 }
 
-/** the current 5-hour block against the past ones */
-export interface FiveBlocks {
-  enough: boolean;
-  blocks?: number;
-  current: { start: number, reset: number, ofPeak?: number, vsTypical?: number } | null;
-}
+/** The current 5-hour block against the past ones. */
+export type FiveBlocks =
+  | { enough: false; current: { start: number; reset: number } | null }
+  | { enough: true; blocks: number; current: { start: number; reset: number; ofPeak: number; vsTypical: number } | null };
 
-/** (the last four are added by engine.js)  language-neutral: ids and numbers only; i18n turns it into text */
+/** The language-neutral report: ids and numbers only, i18n turns it into text. `five`, `formatIssues`, `signedIn` and `hasHistory` are added by engine.ts. */
 export interface Report {
   empty: boolean;
   days: number;
   ctxK: { warn: number, alert: number, source: string, fullK: number };
-  headline: { healthy: boolean, cause: string, savingPct: number };
+  headline: { healthy: boolean; cause: MetricId; savingPct: number };
   metrics: Metric[];
   actions: ActionItem[];
   topSessions: TopSession[];
@@ -377,7 +393,7 @@ export interface Report {
   hasHistory?: boolean;
 }
 
-/** an analysis or a stored day summary: the fields metricFor reads */
+/** An analysis or a stored day summary: the fields metricFor reads. */
 export interface MetricSource {
   total: number;
   requests?: number;
@@ -390,8 +406,8 @@ export interface MetricSource {
 }
 
 
-// ---- engine (engine.js) and its worker protocol (worker.js) ------------------------------------
-/** what engine.js needs from the VS Code settings */
+// ---- engine (engine.ts) and its worker protocol (worker.ts) ------------------------------------
+/** What engine.ts needs from the VS Code settings. */
 export interface Config {
   workspace: string;
   projectName: string;
@@ -403,7 +419,7 @@ export interface Config {
   routineSkills: string[];
 }
 
-/** a suggestion the user applied (or that was detected as applied) */
+/** A suggestion the user applied (or that was detected as applied). */
 export interface AppliedEntry {
   key: string;
   a: { id: string, server: string | null };
@@ -421,7 +437,7 @@ export interface BeforeAfter {
   nAfter: number;
 }
 
-/** an entry with its before/after measure */
+/** An entry with its before/after measure. */
 export type AppliedView = AppliedEntry & { pending?: boolean, ba?: BeforeAfter | null };
 
 export interface Handoff {
@@ -470,7 +486,7 @@ export interface ComputeResult {
   calib: CalibPoint[] | null;
 }
 
-/** one running session for the status bar */
+/** One running session for the status bar. */
 export interface SessionStatus {
   sid: string;
   title: string;
@@ -490,7 +506,7 @@ export interface StatusResult {
   calib: CalibPoint[] | null;
 }
 
-/** context size of one running session, from the file tail */
+/** Context size of one running session, from the file tail. */
 export interface SessionTail {
   ctx: number;
   ageMs: number;
@@ -501,14 +517,14 @@ export interface SessionTail {
   file: string;
 }
 
-/** extension.js -> worker.js: call engine function `fn` */
+/** Extension.ts -> worker.ts: call engine function `fn`. */
 export interface WorkerRequest {
   id: number;
   fn: string;
   args?: any[];
 }
 
-/** worker.js -> extension.js */
+/** Worker.ts -> extension.ts. */
 export interface WorkerResponse {
   id: number;
   result?: any;
@@ -516,30 +532,30 @@ export interface WorkerResponse {
 }
 
 
-// ---- panel (render.js, ui/markdown.js) ----------------------------------------------------------
-/** every user-facing text; English must have the same shape */
-export type Texts = typeof import('./i18n/vi').vi;
+// ---- panel (render.ts, ui/markdown.ts) ----------------------------------------------------------
+/** Every user-facing text; vi.ts and en.ts are both typed with it (see i18n/texts.ts). */
+export type { Texts };
 
-/** engine state plus what extension.js adds */
+/** Engine state plus what extension.ts adds. */
 export type PanelState = ComputeState & { guard: { installed: boolean, count: number }, session?: string | null };
 
-/** everything html() needs */
+/** Everything html() needs. */
 export type ViewModel = Omit<ComputeResult, 'state'> & { t: Texts, state: PanelState };
 
 
-// ---- extension.js ---------------------------------------------------------------------------------
-/** panel (ui/client.js) -> extension.js */
+// ---- extension.ts ---------------------------------------------------------------------------------
+/** Panel (ui/client.js) -> extension.js. */
 export type WebviewMessage = { c: 'days', v: number } | { c: 'scope', v: string } | { c: 'lang' } | { c: 'session', v: string } | { c: 'copy', v: unknown }   | { c: 'calibrate' } | { c: 'export' } | { c: 'guard', v: boolean } | { c: 'keepHistory' } | { c: 'openSettings' } | { c: 'refresh' }   | { c: 'apply', v: { id: string, server?: string | null } } | { c: 'untrack', v: string };
 
-/** a ComputeResult with the panel's extra state */
+/** A ComputeResult with the panel's extra state. */
 export type PanelData = Omit<ComputeResult, 'state'> & { state: PanelState };
 
-/** the functions worker.js can run */
+/** The functions worker.ts can run. */
 export type EngineApi = typeof import('./engine');
 
 
-// ---- one analysis run (requests.js, attribution.js) --------------------------------------------
-/** a main-thread request with its price and context size */
+// ---- one analysis run (requests.ts, attribution.ts) --------------------------------------------
+/** A main-thread request with its price and context size. */
 export interface MainReq {
   r: Req;
   P: ModelPrice;
@@ -548,13 +564,13 @@ export interface MainReq {
   sid: string;
 }
 
-/** L8 = day/project summary; drv = records a top-down cost */
+/** L8 = day/project summary; drv = records a top-down cost. */
 export interface Sink {
   L8: (t: number) => DaySummary;
   drv: (id: string, tok: number, cost: number, carry: number, t: number) => void;
 }
 
-/** shared by the steps of one analyze() call */
+/** Shared by the steps of one analyze() call. */
 export interface RunState {
   R: AnalysisResult;
   since: number;

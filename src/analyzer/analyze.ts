@@ -1,6 +1,6 @@
 // analyze({days, offsetDays, projectFilter, routineSkills}): the whole report data for a window.
 // Window = [now-(offset+days)d, now-offset d]. Fractional days are fine.
-// Steps per transcript: requests.js prices every request (bottom-up), attribution.js says who put the
+// Steps per transcript: requests.ts prices every request (bottom-up), attribution.ts says who put the
 // context there (top-down); this file sets up the totals, runs both and adds the summary figures.
 
 import * as fs from 'fs';
@@ -14,11 +14,11 @@ import { makeSink, costRequests } from './requests';
 import { attributeGrowth } from './attribution';
 import type { AnalysisResult, RunState } from '../types';
 /** The totals object every step adds to. */
-function newResult({ days, offsetDays, projectFilter, keepTimes, lite }: { days: number; offsetDays: number; projectFilter: string; keepTimes: boolean; lite: boolean; }): AnalysisResult {
+function newResult({ days, offsetDays, projectFilter, keepTimes, lite }: { days: number; offsetDays: number; projectFilter: string; keepTimes: boolean; lite: boolean }): AnalysisResult {
   return {
     days, offsetDays, projectFilter, sessions: 0, requests: 0, total: 0,
     tokenType: {}, model: {}, agent: {}, skill: {}, mcp: {}, session: {}, day: {}, hour: {},
-    ctx: null, modelCost: {}, cacheReadByCtx: {}, drivers: {}, format: { files: 0, assistant: 0, usable: 0 }, baseline: { sum: 0, n: 0 }, compactions: 0,
+    ctx: limitsFor(null), modelCost: {}, cacheReadByCtx: {}, drivers: {}, format: { files: 0, assistant: 0, usable: 0 }, baseline: { sum: 0, n: 0 }, compactions: 0,
     autoCompact: { n: 0, preSum: 0 }, // compactions Claude had to do itself because the chat got too long
     longCtxSaving: 0, thinking: 0, priceSource: 'table',
     commands: {},        // cmdKey -> {cost, calls, chars, limited}
@@ -33,7 +33,7 @@ function newResult({ days, offsetDays, projectFilter, keepTimes, lite }: { days:
   };
 }
 
-function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills = ROUTINE_SKILLS, keepTimes = false, lite = false }: { days?: number; offsetDays?: number; projectFilter?: string; routineSkills?: string[]; keepTimes?: boolean; lite?: boolean; } = {}): AnalysisResult {
+function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills = ROUTINE_SKILLS, keepTimes = false, lite = false }: { days?: number; offsetDays?: number; projectFilter?: string; routineSkills?: string[]; keepTimes?: boolean; lite?: boolean } = {}): AnalysisResult {
   const now = Date.now();
   const since = now - (offsetDays + days) * DAY;
   const until = now - offsetDays * DAY;

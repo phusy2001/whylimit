@@ -416,9 +416,10 @@ From `~/.claude.json` WhyLimit reads only the price table and the cached limit f
 |---|---|
 | `src/analyzer/` | Transcript analysis, one concern per file: `parse.ts` (reader, cached per file by modification time), `pricing.ts`, `limits.ts` (per-model thresholds, learning from auto-compactions), `requests.ts` (bottom-up cost), `attribution.ts` (top-down: who put the context there; commands, reads, repeats), `baseline.ts` (start-up breakdown), `classify.ts`, `tools.ts`, `roots.ts`, `session.ts` (current conversation size, hand-off facts), `analyze.ts` (puts it together); `index.ts` keeps the public API |
 | `src/report.ts` | Turns analyzer numbers into a language-neutral report: health cards, verdict, suggestions, culprits, trend, quota, usage chart data, 5-hour blocks, before/after measures |
-| `src/i18n/` | All user-facing text: `vi.ts` and `en.ts` (same keys; `test/i18n.test.js` fails when they drift apart), `common.ts` for language-neutral entries, `helpers.ts` for formatting |
+| `src/i18n/` | All user-facing text: `texts.ts` (the shape every language must have), `vi.ts` and `en.ts` (both typed `Texts`, so `npm run typecheck` fails when they drift apart; `test/i18n.test.ts` checks the objects too), `common.ts` for language-neutral entries, `helpers.ts` for formatting |
 | `src/render.ts` | The webview (header, four tabs, styles, client script) and the Markdown export |
-| `src/extension.ts` | VS Code integration only: status bar and alert, panel and background refresh, commands, settings, stored state (comparison points, tracked suggestions), hook install, history retention, weekly digest |
+| `src/extension.ts` | VS Code entry point: creates the classes below and wires them together (`activate`/`deactivate`, timers, command registration) |
+| `src/ext/` | The VS Code side, one class per concern: `EngineClient` (calls `engine.ts` on the worker thread), `Store` (globalState: comparison points, tracked suggestions), `Insights` (the analysis the panel, export and digest show), `Panel` (webview and its messages), `StatusBar`, `Commands` (calibrate, export, hand-off, reminder hook, history retention), `Notices` (welcome, weekly digest); `config.ts` reads the settings |
 | `src/engine.ts` | Everything that reads data, without VS Code: panel computation, status bar sessions, quota, "done" detection, before/after, format check, daily summaries |
 | `src/worker.ts` | Runs `engine.ts` on a background thread; the extension falls back to running it directly if a thread cannot start |
 | `src/claude-state.ts` | Reads Claude Code's cached price table and limit figures from `~/.claude.json`, and `cleanupPeriodDays` from `~/.claude/settings.json` |
@@ -429,9 +430,9 @@ From `~/.claude.json` WhyLimit reads only the price table and the cached limit f
 | `src/types.ts` | The shapes of the data that flow between modules (report, analysis result, settings, worker messages…) |
 | `src/ui/` | The panel's stylesheet (`page.css`), browser script (`client.js`, plain JavaScript: it runs in the webview) and the Markdown export |
 | `src/hooks/bash-guard.ts` | The reminder hook |
-| `scripts/build.js` | `npm run build` / `watch`: esbuild bundle into `dist/` (what the `.vsix` ships) |
-| `tsconfig.json`, `tsconfig.strict.json` | `npm run typecheck`: TypeScript checks everything (`src/**/*.ts` with `noImplicitAny`, the remaining JavaScript with `checkJs`), emits nothing |
-| `scripts/install-local.js` | `npm run install-local` / `uninstall-local`: link and register this folder in VS Code |
+| `scripts/build.ts` | `npm run build` / `watch`: esbuild bundle into `dist/` (what the `.vsix` ships) |
+| `tsconfig.json` | `npm run typecheck`: TypeScript checks `src`, `test` and `scripts` in `strict` mode, emits nothing |
+| `scripts/install-local.ts` | `npm run install-local` / `uninstall-local`: link and register this folder in VS Code |
 | `eslint.config.js` | Lint rules for `npm run lint` (ESLint recommended plus a few strict ones; typescript-eslint for `.ts`) |
 | `test/` | Unit tests and the fake-transcript builder they use; `test/integration/` runs WhyLimit inside a real VS Code |
 

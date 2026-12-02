@@ -54,7 +54,7 @@ function costRequests(S: RunState, F: TranscriptFile, f: string, L8: Sink['L8'])
     const big = tier.isBig(r.model);
     let refCost = 0;
     if (big) {
-      const q = parts(r.usage, refP); refCost = q.in + q.cw + q.cr + q.out;
+      const q = parts(r.usage, refP as NonNullable<typeof refP>); refCost = q.in + q.cw + q.cr + q.out;
       R.bigCost += c; R.bigRefCost += refCost; add(bigByLabel, modelLabel(r.model), c);
     }
     if (isRoutine) {
@@ -64,7 +64,7 @@ function costRequests(S: RunState, F: TranscriptFile, f: string, L8: Sink['L8'])
       if (big) R.routine.saving += Math.max(0, c - refCost);
     }
     const ctx = ctxOf(r.usage);
-    const L = (limCache[r.model] ||= limitsFor(r.model));
+    const L = (limCache[r.model ?? ''] ||= limitsFor(r.model));
     add(R.modelCost, r.model || '', c);
     add(R.cacheReadByCtx, bucketOf(ctx, L), p.cr);
     if (ctx > L.warn) R.longCtxSaving += (ctx - L.warn) * P.cr;

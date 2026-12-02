@@ -5,9 +5,9 @@ import { driverId } from './tools';
 import type { AnalysisResult, MainReq, Sink, TranscriptFile } from '../types';
 /**
  * Adds the session's compactions, context growth (by driver), commands, reads and repeats to R.
- * `main` = the session's main-thread requests in the window; `sink` = { L8, drv } from requests.js.
+ * `main` = the session's main-thread requests in the window; `sink` = { L8, drv } from requests.ts.
  */
-function attributeGrowth({ R, F, main, since, until, sink }: { R: AnalysisResult; F: TranscriptFile; main: MainReq[]; since: number; until: number; sink: Sink; }) {
+function attributeGrowth({ R, F, main, since, until, sink }: { R: AnalysisResult; F: TranscriptFile; main: MainReq[]; since: number; until: number; sink: Sink }) {
   const { L8, drv } = sink;
   const sid = main[0].sid; const si = R.sessionInfo[sid];
   // Top-down: who put the context there, and how long is it carried?
@@ -30,8 +30,8 @@ function attributeGrowth({ R, F, main, since, until, sink }: { R: AnalysisResult
       seg.push([start, i]); start = i;
     }
   }
-  const readCount: Record<string, { n: number; tok: number; }> = {};
-  const cmdCount: Record<string, { n: number; tok: number; }> = {};
+  const readCount: Record<string, { n: number; tok: number }> = {};
+  const cmdCount: Record<string, { n: number; tok: number }> = {};
   for (const [s, e] of seg) {
     for (let i = s; i < e; i++) {
       si.points.push(main[i].ctx);
@@ -60,22 +60,22 @@ function attributeGrowth({ R, F, main, since, until, sink }: { R: AnalysisResult
       const sum = sizes.reduce((a, b) => a + b, 0);
       if (rest <= 0) continue;
       if (!calls.length) { bump('text', rest); continue; }
-      let best = null;
+      let best = { tok: -1, c: calls[0] }; // calls is not empty here
       for (const [k, c] of calls.entries()) {
         const share = sum > 0 ? sizes[k] / sum : 1 / calls.length;
         const tok = rest * share; const cost = tok * unit;
         const id = driverId(c.name);
         drv(id, tok, cost, carryTurns, main[i].r.t);
         if (c.name === 'Bash') {
-          const x = (R.commands[c.key] ||= { cost: 0, calls: 0, tokens: 0, limited: 0, example: c.cmd });
+          const x = (R.commands[c.key] ||= { cost: 0, calls: 0, tokens: 0, limited: 0, example: c.cmd as string });
           x.cost += cost; x.calls++; x.tokens += sizes[k] / CHARS_PER_TOKEN; if (c.limited) x.limited++;
-          const ck = c.cmd; (cmdCount[ck] ||= { n: 0, tok: 0 }).n++; cmdCount[ck].tok += sizes[k] / CHARS_PER_TOKEN;
+          const ck = c.cmd as string; (cmdCount[ck] ||= { n: 0, tok: 0 }).n++; cmdCount[ck].tok += sizes[k] / CHARS_PER_TOKEN;
         } else if (c.name === 'Read' && c.key) {
           const x = (R.reads[c.key] ||= { cost: 0, calls: 0, tokens: 0 });
           x.cost += cost; x.calls++; x.tokens += sizes[k] / CHARS_PER_TOKEN;
           (readCount[c.key] ||= { n: 0, tok: 0 }).n++; readCount[c.key].tok += sizes[k] / CHARS_PER_TOKEN;
         }
-        if (!best || tok > best.tok) best = { tok, c };
+        if (tok > best.tok) best = { tok, c };
       }
       si.jumps.push({ turn: i, delta: rest, label: driverId(best.c.name), detail: best.c.name === 'Bash' ? best.c.cmd : best.c.key });
     }

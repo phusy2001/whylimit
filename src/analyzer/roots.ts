@@ -13,12 +13,12 @@ function walk(dir: string, out: string[]) {
 
 // local = this machine's ~/.claude/projects. extra = copies of other machines' projects folders
 // (whylimit.extraDirs). Extra roots count toward usage and quota but never drive the status bar.
-let roots: { local: string; extra: string[]; } = { local: LOCAL_ROOT, extra: [] };
+let roots: { local: string; extra: string[] } = { local: LOCAL_ROOT, extra: [] };
 let projectAlias = '';
-function setDataRoots({ local, extra }: { local?: string; extra?: string[]; } = {}) { roots = { local: local || LOCAL_ROOT, extra: (extra || []).filter(Boolean) }; }
+function setDataRoots({ local, extra }: { local?: string; extra?: string[] } = {}) { roots = { local: local || LOCAL_ROOT, extra: (extra || []).filter(Boolean) }; }
 /** Another machine stores the project under its own path; match it by the trailing folder name. */
 function setProjectAlias(name: string) { projectAlias = name ? '-' + String(name).replace(/[^a-zA-Z0-9]/g, '-') : ''; }
-function projectFiles(projectFilter: string, { localOnly = false }: { localOnly?: boolean; } = {}) {
+function projectFiles(projectFilter: string, { localOnly = false }: { localOnly?: boolean } = {}) {
   const files: string[] = [];
   const scan = (root: string, match: (d: string) => boolean) => {
     let dirs: string[] = []; try { dirs = fs.readdirSync(root); } catch { /* none */ }

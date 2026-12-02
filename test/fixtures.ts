@@ -1,10 +1,9 @@
-'use strict';
 // Builds a fake home folder with Claude Code transcripts, so tests never touch real data.
 // Call setup() BEFORE requiring any WhyLimit module: they resolve paths from os.homedir().
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 const HOUR = 3600e3;
 
 function setup() {
@@ -15,17 +14,16 @@ function setup() {
 }
 
 /** Transcript writer: one session file, records appended in order. */
-function session(root, project, sid) {
+function session(root: string, project: string, sid: string) {
   const dir = path.join(root, project);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${sid}.jsonl`);
-  const lines = [];
+  const lines: string[] = [];
   let n = 0;
   const w = {
     file,
     /** Assistant reply with the given usage; `tools` = [{ name, input, resultChars }]. */
-    /** @param {number} t @param {{ model?: string, input?: number, read?: number, write?: number, write1h?: number, out?: number, think?: number, tools?: any[], side?: boolean, skill?: string }} [o] */
-    reply(t, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill } = {}) {
+    reply(t: number, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill }: { model?: string; input?: number; read?: number; write?: number; write1h?: number; out?: number; think?: number; tools?: any[]; side?: boolean; skill?: string } = {}) {
       const id = `req-${sid}-${++n}`;
       const content = tools.map((x, i) => ({ type: 'tool_use', id: `${id}-t${i}`, name: x.name, input: x.input || {} }));
       lines.push(JSON.stringify({
@@ -46,16 +44,16 @@ function session(root, project, sid) {
       return w;
     },
     /** What Claude Code writes when you type /model: local command output, before any reply. */
-    modelSwitch(t, model) {
+    modelSwitch(t: number, model: string) {
       lines.push(JSON.stringify({ type: 'user', timestamp: new Date(t).toISOString(), message: { content: `<local-command-stdout>Set model to \`${model}\`</local-command-stdout>` } }));
       return w;
     },
     /** A message that merely mentions the words (must NOT count as a switch). */
-    mention(t, text) {
+    mention(t: number, text: string) {
       lines.push(JSON.stringify({ type: 'user', timestamp: new Date(t).toISOString(), message: { content: text } }));
       return w;
     },
-    compact(t, trigger, pre, post) {
+    compact(t: number, trigger: string, pre: number, post?: number) {
       lines.push(JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain: false, timestamp: new Date(t).toISOString(), compactMetadata: { trigger, preTokens: pre, postTokens: post } }));
       return w;
     },
@@ -65,11 +63,11 @@ function session(root, project, sid) {
 }
 
 /** ~/.claude.json with a price table and cached utilization. */
-function claudeJson(home, { prices = {}, util = null, projects = null } = {}) {
-  const d = { additionalModelCostsCache: prices };
+function claudeJson(home: string, { prices = {}, util = null, projects = null }: { prices?: Record<string, unknown>; util?: { fetchedAt: number; five: unknown; week: unknown } | null; projects?: Record<string, unknown> | null } = {}) {
+  const d: Record<string, unknown> = { additionalModelCostsCache: prices };
   if (projects) d.projects = projects;
   if (util) d.cachedUsageUtilization = { fetchedAtMs: util.fetchedAt, accountUuid: 'test', utilization: { five_hour: util.five, seven_day: util.week } };
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify(d));
 }
 
-module.exports = { setup, session, claudeJson, HOUR };
+export { setup, session, claudeJson, HOUR };

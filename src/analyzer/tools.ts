@@ -34,7 +34,7 @@ function cmdKey(cmd: unknown) {
 }
 const isLimited = (cmd: string) => /\|\s*(head|tail|grep|rg|wc|jq|cut|awk|sed\s+-n|sort\s*\|\s*head)/.test(cmd) || /\s(--quiet|-q|--silent|-s)\b/.test(cmd);
 
-function toolDetail(name: string, input: Record<string, any>| null | undefined): { key: string; cmd?: string; limited?: boolean; } {
+function toolDetail(name: string, input: Record<string, any> | null | undefined): { key: string; cmd?: string; limited?: boolean } {
   input = input || {};
   if (name === 'Bash') return { key: cmdKey(input.command), cmd: String(input.command || '').slice(0, 300), limited: isLimited(String(input.command || '')) };
   if (name === 'Read' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit') return { key: input.file_path || input.notebook_path || '' };

@@ -1,12 +1,16 @@
-// Webview HTML (4 tabs). Styles and the browser script are real files in ui/; the Markdown export is ui/markdown.js.
+// Webview HTML (4 tabs). Styles and the browser script are real files in ui/; the Markdown export is ui/markdown.ts.
 // Single source of truth for the version shown in the panel footer (same as the Extensions view).
 import { version as VERSION } from '../package.json';
-import { MIN_REQUESTS } from './report';
+import { MIN_REQUESTS, actionKey, actionServer } from './report';
+import { isLive, isPaced } from './quota';
+import { actionText, metricText } from './i18n';
 import { CSS, CLIENT_JS } from './ui/assets';
 import { markdown } from './ui/markdown';
 import type { Chart, HistoryState, Limits, Quota, Report, SessionInfo, Texts, ViewModel } from './types';
 /** HTML-escapes any value. */
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+
+const hourOf = (b: { hour?: number }) => b.hour ?? 0;
 
 function bars(map: Record<string, number>, T: number, n: number, label: (k: string) => string) {
   const rows = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n);
@@ -29,16 +33,18 @@ function tabOverview({ R, rep, t, state }: ViewModel) {
   const tracked = new Map(state.applied.map((x) => [x.key, x]));
 
   const actions = rep.actions.length ? rep.actions.map((a) => {
-    const d = t.action[a.id](a);
-    const key = a.id + (a.server ? ':' + a.server : '');
-    const copy = d.btn && a.copy ? `<button class="primary" data-copy="${esc(a.copy)}">${esc(d.btn)}</button>` : '';
-    const apply = tracked.has(key) ? `<span class="muted small2">✓ ${esc(tracked.get(key).auto ? t.trackingAuto : t.tracking)}</span>`
-      : `<button data-apply="${esc(JSON.stringify({ id: a.id, server: a.server || null }))}">${esc(t.btnApplied)}</button>`;
+    const d = actionText(t, a);
+    const key = actionKey(a);
+    const copyText = 'copy' in a ? a.copy : '';
+    const copy = d.btn && copyText ? `<button class="primary" data-copy="${esc(copyText)}">${esc(d.btn)}</button>` : '';
+    const track = tracked.get(key);
+    const apply = track ? `<span class="muted small2">✓ ${esc(track.auto ? t.trackingAuto : t.tracking)}</span>`
+      : `<button data-apply="${esc(JSON.stringify({ id: a.id, server: actionServer(a) || null }))}">${esc(t.btnApplied)}</button>`;
     return `<div class="tip"><b>${esc(d.t)}</b><div>${esc(d.b)}</div><div class="btns">${copy}${apply}</div></div>`;
   }).join('') : `<p class="muted">${t.noActions}</p>`;
 
   const cards = rep.metrics.map((m) => {
-    const d = t.metric[m.id];
+    const d = metricText(t, m);
     return `<div class="card ${m.level}"><div class="cardhead"><b>${esc(d.name)}</b><span class="badge ${m.level}">${esc(t.level[m.level])}</span></div>
       <div>${esc(d.desc(m.value, m))}</div>${m.level !== 'ok' ? `<div class="analogy">${esc(d.analogy)}</div>` : ''}<div class="tech">${esc(typeof d.tech === 'function' ? d.tech(rep.ctxK) : d.tech)}</div></div>`;
   }).join('');
@@ -83,12 +89,13 @@ function tabCulprits({ rep, t, state }: ViewModel) {
   const C = rep.culprits;
   // 2. baseline
   let base = `<p class="muted">${t.baselineNone}</p>`;
-  if (C.baseline) {
-    const max = C.baseline.groups[0] ? C.baseline.groups[0].tokens : 1;
-    base = `<p>${esc(t.baselineIntro(C.baseline))}</p>` + C.baseline.groups.map((g) => {
+  const B = C.baseline;
+  if (B) {
+    const max = B.groups[0] ? B.groups[0].tokens : 1;
+    base = `<p>${esc(t.baselineIntro(B))}</p>` + B.groups.map((g) => {
       const G = t.group[g.id] || { n: g.id, h: '' };
       const items = g.items.filter((x) => x.name).map((x) => barRow(g.id === 'files' ? t.short(x.name) : x.name, x.tokens, max, `~${t.k1(x.tokens)}`, x.name)).join('');
-      return `<details ${g === C.baseline.groups[0] ? 'open' : ''}><summary>${barRowInline(G.n, g.tokens, max, `~${t.k1(g.tokens)}`)}</summary><p class="muted">${esc(G.h)}</p>${items}</details>`;
+      return `<details ${g === B.groups[0] ? 'open' : ''}><summary>${barRowInline(G.n, g.tokens, max, `~${t.k1(g.tokens)}`)}</summary><p class="muted">${esc(G.h)}</p>${items}</details>`;
     }).join('');
   }
   // 1. commands
@@ -141,7 +148,8 @@ function tabSessions({ R, rep, t, state }: ViewModel) {
   const sel = list.find((s) => s.id === state.session) ? state.session : list[0] && list[0].id;
   const si = sel && R.sessionInfo[sel];
   const picker = `<p>${t.pickSession} <select id="sess">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(t.sessionRow(s))}</option>`).join('')}</select></p>`;
-  const timeline = si ? `${timelineSvg(si, t, si.lim || R.ctx)}<p class="muted small2">${t.timelineNote({ warn: Math.round((si.lim || R.ctx).warn / 1000), alert: Math.round((si.lim || R.ctx).alert / 1000) })} ${esc(t.compacts(si.compactAt.filter((c) => c.trigger === 'manual').length, si.compactAt.filter((c) => c.trigger === 'auto').length))}</p>` +
+  const lim = (si && si.lim) || R.ctx;
+  const timeline = si ? `${timelineSvg(si, t, lim)}<p class="muted small2">${t.timelineNote({ warn: Math.round(lim.warn / 1000), alert: Math.round(lim.alert / 1000) })} ${esc(t.compacts(si.compactAt.filter((c) => c.trigger === 'manual').length, si.compactAt.filter((c) => c.trigger === 'auto').length))}</p>` +
     si.jumps.map((j, k) => `<div class="srow"><span class="num">${k + 1}</span> ${esc(t.jumpRow(j, t.driver(j.label)))}</div>`).join('') : '';
   const f = state.handoff;
   const handoff = f && f.ctx
@@ -165,7 +173,7 @@ ${longTerm(state.history, t)}
 }
 
 /** Weekly totals from WhyLimit's own daily summaries, plus Claude Code's transcript retention. */
-function longTerm(H: HistoryState| null | undefined, t: Texts) {
+function longTerm(H: HistoryState | null | undefined, t: Texts) {
   if (!H) return '';
   let out = `<h2>${t.secLongTerm}</h2><p class="muted">${t.longTermIntro}</p>`;
   const W = H.weeks || [];
@@ -200,7 +208,7 @@ function quotaSection(rep: Report, t: Texts) {
   const f = rep.five;
   const bar = (p: number, hotAt: number) => `<div class="bar big"><i class="${p >= hotAt ? 'hot' : ''}" style="width:${Math.min(Math.max(p, 0), 100)}%"></i></div>`;
   let out = `<h3>${t.five.title}</h3>`;
-  if (Q.five && Q.five.livePct != null) {
+  if (isLive(Q.five)) {
     out += `<p>${esc(t.fiveOn(Q.five))}</p>${bar(Q.five.livePct, 80)}`;
     if (f && f.enough && f.current) out += `<p class="muted small2">${esc(t.five.used(f.current))}</p>`;
   } else if (f) { // no real figure: compare with the user's own past blocks
@@ -208,20 +216,21 @@ function quotaSection(rep: Report, t: Texts) {
     if (!c) out += `<p class="muted">${t.five.none}</p>`;
     else {
       out += `<p>${esc(t.five.time(c))}</p>`;
-      if (f.enough) {
-        const hot = c.ofPeak >= 80 || c.vsTypical >= 2;
-        out += `${bar(c.ofPeak, 80)}<p class="${hot ? 'warnText' : ''}">${esc(t.five.used(c))}${hot ? ' ' + esc(t.five.warn) : ''}</p>`;
+      const cur = f.enough ? f.current : null;
+      if (cur) {
+        const hot = cur.ofPeak >= 80 || cur.vsTypical >= 2;
+        out += `${bar(cur.ofPeak, 80)}<p class="${hot ? 'warnText' : ''}">${esc(t.five.used(cur))}${hot ? ' ' + esc(t.five.warn) : ''}</p>`;
       } else out += `<p class="muted">${t.five.notEnough}</p>`;
     }
     out += `<p class="muted small2">${t.five.note}</p>`;
   }
   out += `<h3>${t.five.weekTitle}</h3>`;
   const w = Q.week;
-  if (w && w.livePct != null) {
+  if (isLive(w)) {
     out += `<p>${esc(t.quotaOn(w))}</p>${bar(w.livePct, 85)}`;
-    if (w.todayPct != null) out += `<p class="${w.todayPct > w.safePct ? 'warnText' : ''}">${esc(t.pace(w))}</p>`;
+    if (isPaced(w)) out += `<p class="${w.todayPct > w.safePct ? 'warnText' : ''}">${esc(t.pace(w))}</p>`;
     const b = w.n ? w : Q.five;
-    if (b && b.n >= 3 && b.spread != null) out += `<p class="muted small2">${esc(t.quotaSpread(b))}</p>`;
+    if (b && b.n != null && b.n >= 3 && b.spread != null) out += `<p class="muted small2">${esc(t.quotaSpread({ n: b.n, spread: b.spread }))}</p>`;
     else if (b && b.n) out += `<p class="muted small2">${esc(t.quotaFew(b.n))}</p>`;
   } else out += `<p class="muted">${esc(rep.signedIn === false ? t.quotaApiKey : t.quotaOff)}</p>`;
   const staleDays = Q.lastCalibration ? Math.floor((Date.now() - Q.lastCalibration) / 864e5) : 0;
@@ -243,7 +252,7 @@ function chart({ mode, bars }: Chart, T: number, t: Texts) {
     const showPct = !many || i === peak || b.partial;
         let top, bottom;
     if (mode === 'hour') {
-      top = b.partial ? t.nowHour : b.hour % 3 === 0 ? t.hh(b.hour) : '';
+      top = b.partial ? t.nowHour : hourOf(b) % 3 === 0 ? t.hh(hourOf(b)) : '';
       bottom = '';
     } else if (many) { // long range: group by week, label each Monday + today
       const mon = d.getDay() === 1 && !bars[i + 1]?.partial; // a Monday right before "Today" would collide
@@ -253,7 +262,7 @@ function chart({ mode, bars }: Chart, T: number, t: Texts) {
       top = b.partial ? t.today : t.wd[d.getDay()];
       bottom = t.dm(d);
     }
-    const title = `${mode === 'hour' ? `${t.dm(d)} ${t.hh(b.hour)}` : `${t.wd[d.getDay()]} ${t.dm(d)}`}: ${pctTxt || '0%'}`;
+    const title = `${mode === 'hour' ? `${t.dm(d)} ${t.hh(hourOf(b))}` : `${t.wd[d.getDay()]} ${t.dm(d)}`}: ${pctTxt || '0%'}`;
     const cls = [i === peak && b.value ? 'peak' : '', b.partial ? 'part' : ''].join(' ').trim();
     const wk = mode === 'day' && many && i > 0 && d.getDay() === 1 ? ' wk' : '';
     return `<div class="col${wk}" title="${esc(title)}"><div class="plot"><span class="pv">${showPct ? pctTxt : ''}</span>`
@@ -264,7 +273,7 @@ function chart({ mode, bars }: Chart, T: number, t: Texts) {
 }
 
 // ---------------------------------------------------------------- page
-function html(ctx: ViewModel&{ scope: string; }) {
+function html(ctx: ViewModel&{ scope: string }) {
   const { rep, t, scope, days, projectName, fellBack } = ctx;
   const proj = projectName || '—';
   // Keep a non-standard saved value (e.g. 14) visible instead of silently showing nothing selected.

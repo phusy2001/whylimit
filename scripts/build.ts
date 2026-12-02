@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-'use strict';
 // Bundles the extension with esbuild into dist/:
 //   dist/extension.js        entry (package.json "main"); `vscode` stays external
 //   dist/worker.js           analysis thread, started by extension.js from the same folder
@@ -7,24 +5,25 @@
 // The panel's CSS and browser script (src/ui/) are inlined into the bundle.
 //   npm run build            development build (readable)
 //   npm run watch            rebuild on change
-//   node scripts/build.js --minify   what `vscode:prepublish` uses
-const fs = require('fs');
-const path = require('path');
-const esbuild = require('esbuild');
+//   tsx scripts/build.ts --minify   what `vscode:prepublish` uses
 
+import * as fs from 'fs';
+import * as path from 'path';
+import * as esbuild from 'esbuild';
+import type { BuildOptions, Plugin } from 'esbuild';
 const root = path.resolve(__dirname, '..');
 const watch = process.argv.includes('--watch');
 const minify = process.argv.includes('--minify');
 
-/** Replaces src/ui/assets.js with the stylesheet and script inlined as strings. */
-const inlineAssets = {
+/** Replaces src/ui/assets.ts with the stylesheet and script inlined as strings. */
+const inlineAssets: Plugin = {
   name: 'inline-assets',
   setup(build) {
     build.onLoad({ filter: /[\\/]ui[\\/]assets\.(js|ts)$/ }, (args) => {
       const dir = path.dirname(args.path);
-      const read = (f) => JSON.stringify(fs.readFileSync(path.join(dir, f), 'utf8'));
+      const read = (f: string) => JSON.stringify(fs.readFileSync(path.join(dir, f), 'utf8'));
       return {
-        contents: `module.exports = { CSS: ${read('page.css')}, CLIENT_JS: ${read('client.js')} };`,
+        contents: `export const CSS = ${read('page.css')};\nexport const CLIENT_JS = ${read('client.js')};`,
         loader: 'js',
         watchFiles: [path.join(dir, 'page.css'), path.join(dir, 'client.js')],
       };
@@ -32,12 +31,8 @@ const inlineAssets = {
   },
 };
 
-/** .ts when the file has been converted, .js otherwise. @param {string} base */
-const entry = (base) => (fs.existsSync(path.join(root, base + '.ts')) ? base + '.ts' : base + '.js');
-
-/** @type {import('esbuild').BuildOptions} */
-const options = {
-  entryPoints: { extension: entry('src/extension'), worker: entry('src/worker'), 'hooks/bash-guard': entry('src/hooks/bash-guard') },
+const options: BuildOptions = {
+  entryPoints: { extension: 'src/extension.ts', worker: 'src/worker.ts', 'hooks/bash-guard': 'src/hooks/bash-guard.ts' },
   outdir: path.join(root, 'dist'),
   absWorkingDir: root,
   bundle: true,

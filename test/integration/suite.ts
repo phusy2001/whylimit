@@ -1,23 +1,23 @@
-'use strict';
-// Runs INSIDE a real VS Code (see run.js). VS Code calls run(); a rejected promise fails the run.
+// Runs INSIDE a real VS Code (see run.ts). VS Code calls run(); a rejected promise fails the run.
 // Checks: the extension activates, its commands exist, the panel renders from real data on the
 // background thread, and the status bar gets a text. Results also go to WHYLIMIT_IT_RESULT (JSON).
-const vscode = require('vscode');
-const fs = require('fs');
+
+import * as vscode from 'vscode';
+import * as fs from 'fs';
+import pkg from '../../package.json';
 
 async function run() {
-  const results = [];
-  const check = async (name, fn) => {
-    try { await fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, error: String((e && e.stack) || e) }); }
+  const results: { name: string; ok: boolean; error?: string }[] = [];
+  const check = async (name: string, fn: () => Promise<void>) => {
+    try { await fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, error: String((e && (e as Error).stack) || e) }); }
   };
-  const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const assert = (cond: unknown, msg: string): void => { if (!cond) throw new Error(msg); };
 
-  /** @type {any} */
-  let api = null;
+  let api: any = null;
   await check('extension activates', async () => {
     const ext = vscode.extensions.getExtension('local.whylimit');
     assert(ext, 'local.whylimit not found');
-    api = (await ext.activate())._test;
+    api = (await ext!.activate())._test;
     assert(api, 'no test API returned');
   });
   await check('commands are registered', async () => {
@@ -30,7 +30,7 @@ async function run() {
     await vscode.commands.executeCommand('whylimit.open');
     await api.render();
     const h = api.html();
-    const version = require('../../package.json').version;
+    const { version } = pkg;
     assert(h.includes(`WhyLimit ${version}`), 'panel footer with version not found; got: ' + h.replace(/<style>[^]*?<\/style>/, '').replace(/<script>[^]*?<\/script>/, '').slice(0, 600));
     assert(!/<pre>(Error|TypeError|ReferenceError)/.test(h), 'panel shows an error');
     assert(api.usesWorker(), 'analysis did not run on the worker thread');
@@ -53,4 +53,4 @@ async function run() {
   if (failed.length) throw new Error(`${failed.length} integration check(s) failed`);
 }
 
-module.exports = { run };
+export { run };

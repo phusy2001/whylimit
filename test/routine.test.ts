@@ -1,11 +1,10 @@
-'use strict';
 // Simple, repetitive work: a skill decides when one is attributed; otherwise the session's shape decides.
-const { setup, session, claudeJson, HOUR } = require('./fixtures');
 
+import { setup, session, claudeJson, HOUR } from './fixtures';
+import * as path from 'path';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 const home = setup(); // must run before WhyLimit modules are loaded
-const path = require('path');
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
 
 const NOW = Date.now();
 const projects = path.join(home, '.claude', 'projects');
@@ -27,7 +26,7 @@ const sk = session(projects, P, 'skilled');
 for (let i = 0; i < 12; i++) sk.reply(t0 + 5000e3 + i * 60e3, { ...opus, read: 20000 + i * 20000, write: 20000, skill: 'commit' });
 sk.save();
 
-const a = require('../src/analyzer');
+const a = require('../src/analyzer') as typeof import('../src/analyzer');
 
 test('routine: skills decide when attributed, session shape otherwise', () => {
   const R = a.analyze({ days: 7 });
@@ -43,13 +42,13 @@ test('routine: skills decide when attributed, session shape otherwise', () => {
 
 test('expensive vs. lighter model: decided by the price table, named from the data', () => {
   const R = a.analyze({ days: 7 });
-  assert.equal(R.tier.ref, 'Sonnet', 'the cheaper of the two mainstream models is the reference');
-  assert.deepEqual(R.tier.big, ['Opus']);
+  assert.equal(R.tier!.ref, 'Sonnet', 'the cheaper of the two mainstream models is the reference');
+  assert.deepEqual(R.tier!.big, ['Opus']);
   assert.ok(R.bigCost > 0 && R.bigCost === R.total, 'every request in this fixture ran on the pricier model');
-  assert.ok(R.tier.ratio > 1.3 && R.tier.ratio < 2, `measured price ratio, got ${R.tier.ratio}`);
-  const I = require('../src/i18n'); const { buildReport } = require('../src/report');
+  assert.ok(R.tier!.ratio > 1.3 && R.tier!.ratio < 2, `measured price ratio, got ${R.tier!.ratio}`);
+  const I = require('../src/i18n') as typeof import('../src/i18n'); const { buildReport } = require('../src/report') as typeof import('../src/report');
   const rep = buildReport(R, null, {});
   assert.match(I.vi.metric.bigModel.desc(50, rep.metrics.find((m) => m.id === 'bigModel')), /Opus, đắt hơn Sonnet khoảng 1,\d lần/);
-  assert.match(I.en.action.model({ id: 'model', share: 50, ref: 'Sonnet' }).b, /switch to Sonnet/);
-  assert.match(I.en.action.model({ id: 'model', share: 50 }).b, /switch to a lighter model/, 'no model name in the data: generic wording');
+  assert.match(I.en.action.model({ id: 'model', share: 50, ref: 'Sonnet', copy: '/model' }).b, /switch to Sonnet/);
+  assert.match(I.en.action.model({ id: 'model', share: 50, ref: null, copy: '/model' }).b, /switch to a lighter model/, 'no model name in the data: generic wording');
 });

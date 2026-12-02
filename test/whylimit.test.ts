@@ -1,13 +1,13 @@
-'use strict';
-// Run: npm test   (or: node --test test/*.test.js)
+// Run: npm test   (or: node --import tsx --test test/*.test.ts)
 // Uses a temporary fake home folder; never reads or writes your real ~/.claude.
-const { setup, session, claudeJson, HOUR } = require('./fixtures');
 
+import { setup, session, claudeJson, HOUR } from './fixtures';
+import * as fs from 'fs';
+import * as path from 'path';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { CalibPoint, Config, ViewModel } from '../src/types';
 const home = setup(); // must run before WhyLimit modules are loaded
-const fs = require('fs');
-const path = require('path');
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
 
 const NOW = Date.now();
 const DAY = 24 * HOUR;
@@ -53,17 +53,17 @@ session(projects, '-Users-me-other', 's3')
   .reply(twoDaysAgoNoon + 60e3, { read: 30000, write: 2000, out: 500 })
   .save();
 
-const a = require('../src/analyzer');
-/** Tests pass only the settings a call reads. @param {any} o @returns {import('../src/types').Config} */
-const conf = (o) => o;
-/** Same for the panel: only the fields a case reads. @param {any} o @returns {import('../src/types').ViewModel & { scope: string }} */
-const view = (o) => o;
-const { fiveHourBlocks, metricFor } = require('../src/report');
-const { estimateQuota, ingestAuto } = require('../src/quota');
-const history = require('../src/history');
-const cs = require('../src/claude-state');
+const a = require('../src/analyzer') as typeof import('../src/analyzer');
+/** Tests pass only the settings a call reads. */
+const conf = (o: any): Config => o;
+/** Same for the panel: only the fields a case reads. */
+const view = (o: any): ViewModel&{ scope: string } => o;
+const { fiveHourBlocks, metricFor } = require('../src/report') as typeof import('../src/report');
+const { estimateQuota, ingestAuto } = require('../src/quota') as typeof import('../src/quota');
+const history = require('../src/history') as typeof import('../src/history');
+const cs = require('../src/claude-state') as typeof import('../src/claude-state');
 
-const close = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9 * Math.max(1, Math.abs(y)), `${msg}: ${x} vs ${y}`);
+const close = (x: number, y: number, msg: string) => assert.ok(Math.abs(x - y) < 1e-9 * Math.max(1, Math.abs(y)), `${msg}: ${x} vs ${y}`);
 
 test('prices: 1-hour cache writes and thinking use the table; unknown models fall back', () => {
   const P = a.priceOf('claude-sonnet-test');
@@ -85,7 +85,7 @@ test('compactions: counted from records, automatic vs manual', () => {
 test('daily summaries add up to the full analysis', () => {
   const R = a.analyze({ days: 3, lite: true });
   let total = 0, drivers = 0;
-  for (const d of Object.values(R.lite)) for (const x of Object.values(d)) {
+  for (const d of Object.values(R.lite!)) for (const x of Object.values(d)) {
     total += x.total; for (const v of Object.values(x.drivers)) drivers += v.cost;
   }
   close(total, R.total, 'total');
@@ -95,7 +95,7 @@ test('daily summaries add up to the full analysis', () => {
 test('auto-compaction points: range, and a short tooltip line', () => {
   const pts = a.learnCompactPoints(30);
   assert.deepEqual(pts['claude-small-test'], { at: 120000, min: 120000, max: 120000, n: 1 });
-  const { vi, en } = require('../src/i18n');
+  const { vi, en } = require('../src/i18n') as typeof import('../src/i18n');
   a.setLearnedLimits({ m: { at: 224e3, min: 210e3, max: 306e3, n: 7 } });
   const l = a.limitsFor('m');
   assert.deepEqual([l.fullK, l.minK, l.maxK, l.source], [224, 210, 306, 'default']);
@@ -123,42 +123,39 @@ test('thresholds: lowered for a model that auto-compacts early, never raised, ov
 });
 
 test('quota: budget from a real figure, live estimate adds usage since', () => {
-  /** @type {[number, number][]} */
-  const times = [[NOW - 2 * HOUR, 10], [NOW - 30 * 60e3, 5]];
-  const calib = [{ t: NOW - HOUR, kind: 'auto', five: { pct: 40, resetsAt: NOW + 2 * HOUR }, week: null }];
+  const times: [number, number][] = [[NOW - 2 * HOUR, 10], [NOW - 30 * 60e3, 5]];
+  const calib: CalibPoint[] = [{ t: NOW - HOUR, kind: 'auto', five: { pct: 40, resetsAt: NOW + 2 * HOUR }, week: null }];
   const Q = estimateQuota({ times, calib, now: NOW });
-  close(Q.five.budget, 25, 'budget = 10 / 40%');
-  close(Q.five.livePct, 60, '40% + 5/25');
-  assert.equal(Q.five.estimated, true);
+  close(Q.five!.budget!, 25, 'budget = 10 / 40%');
+  close(Q.five!.livePct!, 60, '40% + 5/25');
+  assert.equal(Q.five!.estimated, true);
 });
 
 test('quota: after a reset, usage counts from the reset time', () => {
   const resetsAt = NOW - HOUR;
   // history must cover the whole 5-hour window of the figure, so it starts earlier (cost 0)
-  /** @type {[number, number][]} */
-  const times = [[NOW - 8 * HOUR, 0], [NOW - 3 * HOUR, 10], [NOW - 30 * 60e3, 5]];
-  const calib = [{ t: NOW - 2 * HOUR, kind: 'auto', five: { pct: 40, resetsAt }, week: null }];
+  const times: [number, number][] = [[NOW - 8 * HOUR, 0], [NOW - 3 * HOUR, 10], [NOW - 30 * 60e3, 5]];
+  const calib: CalibPoint[] = [{ t: NOW - 2 * HOUR, kind: 'auto', five: { pct: 40, resetsAt }, week: null }];
   const Q = estimateQuota({ times, calib, now: NOW });
-  assert.equal(Q.five.realPct, null);
-  close(Q.five.livePct, 20, 'only the 5 after the reset, over a budget of 25');
-  assert.equal(Q.five.resetsAt, resetsAt + 5 * HOUR);
+  assert.equal(Q.five!.realPct, null);
+  close(Q.five!.livePct!, 20, 'only the 5 after the reset, over a budget of 25');
+  assert.equal(Q.five!.resetsAt, resetsAt + 5 * HOUR);
 });
 
 test('quota: a real figure is ingested once', () => {
   const util = cs.readClaudeState().util;
   const once = ingestAuto([], util, NOW);
-  assert.equal(once.length, 1);
-  assert.equal(ingestAuto(once, util, NOW), null);
-  assert.equal(once[0].five.pct, 40);
+  assert.equal(once!.length, 1);
+  assert.equal(ingestAuto(once!, util, NOW), null);
+  assert.equal(once![0].five!.pct, 40);
 });
 
 test('5-hour blocks: a block starts with the first request and lasts 5 hours', () => {
-  /** @type {[number, number][]} */
-  const times = [[0, 1], [HOUR, 1], [6 * HOUR, 2], [7 * HOUR, 2], [13 * HOUR, 3], [14 * HOUR, 1], [20 * HOUR, 1]];
+  const times: [number, number][] = [[0, 1], [HOUR, 1], [6 * HOUR, 2], [7 * HOUR, 2], [13 * HOUR, 3], [14 * HOUR, 1], [20 * HOUR, 1]];
   const f = fiveHourBlocks(times, 20 * HOUR + 60e3);
   assert.equal(f.enough, true);
-  assert.equal(f.current.start, 20 * HOUR);
-  close(f.current.ofPeak, 25, '1 of a heaviest block of 4');
+  assert.equal(f.current!.start, 20 * HOUR);
+  close(f.current!.ofPeak, 25, '1 of a heaviest block of 4');
 });
 
 test('history: stores complete days once, and a range matches a direct analysis', () => {
@@ -169,8 +166,8 @@ test('history: stores complete days once, and a range matches a direct analysis'
   const from = new Date(new Date(twoDaysAgoNoon).setHours(0, 0, 0, 0)).getTime();
   const merged = history.range(first.data, from, from + DAY);
   const direct = a.analyze({ days: 1, offsetDays: (NOW - from - DAY) / DAY });
-  close(merged.total, direct.total, 'stored day vs direct');
-  assert.ok(metricFor({ id: 'baseline' }, merged).v > 0, 'summaries work with before/after measures');
+  close(merged!.total, direct.total, 'stored day vs direct');
+  assert.ok(metricFor({ id: 'baseline' }, merged!)!.v > 0, 'summaries work with before/after measures');
 });
 
 test('extra data folders count toward usage, never toward the status bar', () => {
@@ -182,7 +179,7 @@ test('extra data folders count toward usage, never toward the status bar', () =>
   try {
     assert.equal(a.analyze({ days: 1, projectFilter: PROJECT }).requests, before + 1, 'matched by project folder name');
     const cur = a.currentContext(PROJECT);
-    assert.notEqual(cur.ctx, 50000, 'status bar ignores the newer extra session');
+    assert.notEqual(cur!.ctx, 50000, 'status bar ignores the newer extra session');
   } finally {
     a.setDataRoots({}); a.setProjectAlias('');
   }
@@ -203,8 +200,8 @@ test('status bar: follows /model right away, ignores the words in ordinary messa
     .mention(now - 20e3, 'please explain: Set model to `nonsense` means what?')
     .save();
   const s = a.currentContexts(PROJECT, 10 * 60e3).find((x) => x.sid === 's4');
-  assert.equal(s.ctx, 50000);
-  assert.equal(s.model, 'claude-small-test');
+  assert.equal(s!.ctx, 50000);
+  assert.equal(s!.model, 'claude-small-test');
 });
 
 test('status bar: every session written in the last 10 minutes is listed', () => {
@@ -215,7 +212,7 @@ test('status bar: every session written in the last 10 minutes is listed', () =>
 });
 
 test('first run: a folder never used with Claude Code shows all projects; summaries are built at once; welcome counts', () => {
-  const engine = require('../src/engine');
+  const engine = require('../src/engine') as typeof import('../src/engine');
   const daily = path.join(home, '.claude', 'whylimit', 'daily.json');
   fs.rmSync(daily, { force: true });
   const fresh = conf({ workspace: '/Users/me/brand-new', projectName: 'brand-new', scope: 'workspace', days: 7, extraDirs: [], warnK: 0, alertK: 0 });
@@ -229,19 +226,19 @@ test('first run: a folder never used with Claude Code shows all projects; summar
   assert.deepEqual([own.fellBack, own.scope], [false, 'workspace']);
   const w = engine.welcome(conf({ extraDirs: [] }));
   assert.ok(w.sessions >= 3 && w.days >= 1);
-  const { vi, en } = require('../src/i18n');
+  const { vi, en } = require('../src/i18n') as typeof import('../src/i18n');
   assert.match(en.welcome(w), new RegExp(`found ${w.sessions} Claude Code sessions`));
   assert.match(vi.fellBack('brand-new'), /brand-new chưa có phiên Claude Code nào/);
 });
 
 test('first run: no history page, and the quota note for signed-out (API key) users', () => {
-  const { html } = require('../src/render');
-  const { en, vi } = require('../src/i18n');
+  const { html } = require('../src/render') as typeof import('../src/render');
+  const { en, vi } = require('../src/i18n') as typeof import('../src/i18n');
   const page = html(view({ rep: { empty: true, hasHistory: false }, t: en, scope: 'all', days: 7, projectName: 'x' }));
   assert.match(page, /No Claude Code history on this computer yet/);
   assert.match(page, /id="openSettings"/);
   assert.match(html(view({ rep: { empty: true, hasHistory: true }, t: vi, scope: 'all', days: 7, projectName: 'x' })), /Chưa có dữ liệu trong khoảng thời gian này/);
-  const cs = require('../src/claude-state');
+  const cs = require('../src/claude-state') as typeof import('../src/claude-state');
   assert.equal(cs.readClaudeState().signedIn, false, 'the test ~/.claude.json has no account record');
   assert.match(en.quotaApiKey, /no 5-hour or weekly limit/);
 });
@@ -251,29 +248,29 @@ test('chunked reading: lines across 1 MB chunks, multi-byte characters on the bo
   const first = 'a'.repeat((1 << 20) - 1) + 'ệ'; // 'ệ' is 3 bytes and straddles the first chunk boundary
   const lines = [first, '', 'tiếng Việt ✓', 'x'.repeat(3 << 20), 'last line without newline'];
   fs.writeFileSync(f, lines.join('\n'));
-  const got = [];
+  const got: string[] = [];
   a.forEachLine(f, (l) => got.push(l));
   assert.deepEqual(got, lines);
 });
 
 test('engine status: levels use each session\'s own model thresholds', () => {
-  const engine = require('../src/engine');
+  const engine = require('../src/engine') as typeof import('../src/engine');
   const res = engine.status(conf({ workspace: '/Users/me/work/app', projectName: 'app', scope: 'workspace', extraDirs: [], warnK: 0, alertK: 0 }), { calib: [] });
   const s4 = res.sessions.find((x) => x.sid === 's4'); // small model (learned 60k/90k), 50k → ok
   const s5 = res.sessions.find((x) => x.sid === 's5'); // sonnet (defaults 100k/150k), 120k → warn
-  assert.deepEqual([s4.lim.warn, s4.level], [60000, 'ok']);
-  assert.deepEqual([s5.lim.warn, s5.level], [100000, 'warn']);
+  assert.deepEqual([s4!.lim.warn, s4!.level], [60000, 'ok']);
+  assert.deepEqual([s5!.lim.warn, s5!.level], [100000, 'warn']);
 });
 
 test('done detection: exact marker, wording fallback, and MCP turned off in Claude Code', () => {
-  const engine = require('../src/engine');
-  const { RULE_MARKER } = require('../src/report');
+  const engine = require('../src/engine') as typeof import('../src/engine');
+  const { RULE_MARKER } = require('../src/report') as typeof import('../src/report');
   const ws = path.join(home, 'ws');
   fs.mkdirSync(ws, { recursive: true });
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), `- Some rule about shells ${RULE_MARKER('bash')}\n- Keep responses concise.\n`);
   claudeJson(home, { prices: PRICES, projects: { [ws]: { disabledMcpServers: ['claude.ai Atlassian'] } } });
-  const rep = { actions: [{ id: 'bash' }, { id: 'assistant' }, { id: 'read' }, { id: 'mcp', server: 'claude_ai_Atlassian' }] };
+  const rep: any = { actions: [{ id: 'bash' }, { id: 'assistant' }, { id: 'read' }, { id: 'mcp', server: 'claude_ai_Atlassian' }] };
   const found = engine.detectDone({ workspace: ws }, rep, { latestBaseline: null }, [], []);
   const by = Object.fromEntries(found.map((x) => [x.key, x.how]));
   assert.deepEqual(by, { bash: 'marker', assistant: 'wording', 'mcp:claude_ai_Atlassian': 'settings' });
@@ -281,15 +278,15 @@ test('done detection: exact marker, wording fallback, and MCP turned off in Clau
 });
 
 test('before/after: no verdict with too few replies on either side', () => {
-  const { beforeAfter, MIN_REQUESTS } = require('../src/report');
-  const mk = (n, long) => ({ requests: n, total: 100, cacheReadByCtx: { long }, drivers: {}, baseline: { sum: 0, n: 0 }, model: {}, routine: {} });
-  assert.equal(beforeAfter({ id: 'compact' }, mk(MIN_REQUESTS - 1, 50), mk(100, 10)).verdict, 'insufficient');
+  const { beforeAfter, MIN_REQUESTS } = require('../src/report') as typeof import('../src/report');
+  const mk = (n: number, long: number) => ({ requests: n, total: 100, cacheReadByCtx: { long }, drivers: {}, baseline: { sum: 0, n: 0 }, model: {}, routine: {} });
+  assert.equal(beforeAfter({ id: 'compact' }, mk(MIN_REQUESTS - 1, 50), mk(100, 10))!.verdict, 'insufficient');
   const ok = beforeAfter({ id: 'compact' }, mk(100, 50), mk(100, 10));
-  assert.deepEqual([ok.verdict, ok.nBefore, ok.nAfter], ['better', 100, 100]);
+  assert.deepEqual([ok!.verdict, ok!.nBefore, ok!.nAfter], ['better', 100, 100]);
 });
 
 test('format check: warns when replies lack usage fields', () => {
-  const engine = require('../src/engine');
+  const engine = require('../src/engine') as typeof import('../src/engine');
   assert.deepEqual(engine.formatIssues({ format: { assistant: 100, usable: 100 } }), []);
   assert.ok(engine.formatIssues({ format: { assistant: 100, usable: 10 } }).includes('transcripts'));
 });

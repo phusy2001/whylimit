@@ -1,11 +1,10 @@
-'use strict';
-// ESLint for WhyLimit: plain CommonJS on Node (extension host, worker, hook) and node:test, plus TypeScript in src/.
+// ESLint for WhyLimit: TypeScript on Node (extension host, worker, hook, tests, scripts) and the webview's plain JS.
 // src/ui/client.js is the panel's browser script (the webview), linted with browser globals.
-const js = require('@eslint/js');
-const globals = require('globals');
-const tseslint = require('typescript-eslint');
+import js from '@eslint/js';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
-module.exports = [
+export default [
   { ignores: ['node_modules/**', 'build/**', 'dist/**', '.vscode-test/**'] },
   js.configs.recommended,
   {
@@ -26,6 +25,8 @@ module.exports = [
     plugins: { '@typescript-eslint': tseslint.plugin },
     rules: {
       'no-undef': 'off',
+      // A `!` hides a possible null: handle it, or narrow the type. Tests may assert their own preconditions.
+      '@typescript-eslint/no-non-null-assertion': 'error',
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
@@ -33,6 +34,10 @@ module.exports = [
       'no-var': 'error',
       'prefer-const': ['error', { destructuring: 'all' }],
     },
+  },
+  {
+    files: ['test/**/*.ts'],
+    rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {
     files: ['src/ui/client.js'],

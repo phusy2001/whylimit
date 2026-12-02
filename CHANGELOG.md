@@ -6,7 +6,8 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 
 ### Changed
 
-- **Source is TypeScript.** Everything in `src/` is `.ts` (the webview script `src/ui/client.js` stays JavaScript). Behaviour is unchanged: analysis results, the panel HTML and the Markdown export were compared with the previous JavaScript build on real data.
+- **Source is TypeScript.** Everything in `src/`, `test/` and `scripts/` is `.ts` (the webview script `src/ui/client.js` and `eslint.config.js` stay JavaScript). Behaviour is unchanged: analysis results, the panel HTML and the Markdown export were compared with the previous JavaScript build on real data.
+- **Strict TypeScript.** `tsc` runs with `strict: true` (null checks included). Suggestions are now a union by kind, the 5-hour block and the quota windows have narrower types, and health cards are a union by kind (`MetricOf<'bigModel'>`, …), shared guards (`isLive`, `isPaced`, `actionKey`) replace scattered `x && x.y` checks.
 - **Development:** tests run through `tsx` (`npm test`), `npm run typecheck` runs `tsc` over everything, and the esbuild bundle (`npm run build`) is what the `.vsix` ships.
 
 ## [1.1.1] - 2026-12-02

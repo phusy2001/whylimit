@@ -17,7 +17,8 @@ function priceOf(model: string | null | undefined): ModelPrice {
   const S = readClaudeState();
   if (S.stamp !== priceStamp) { priceStamp = S.stamp; priceCache.clear(); }
   const key = model || '';
-  if (priceCache.has(key)) return priceCache.get(key);
+  const hit = priceCache.get(key);
+  if (hit) return hit;
   const m = key.toLowerCase();
   const ids = Object.keys(S.prices);
   // exact id → same id without/with a date suffix → newest entry of the same family
@@ -27,7 +28,7 @@ function priceOf(model: string | null | undefined): ModelPrice {
   let p: ModelPrice;
   if (id) p = { ...S.prices[id], source: 'table' };
   else {
-    const k = (FALLBACK_MULT[fam] || 1) / 1e6;
+    const k = ((fam ? FALLBACK_MULT[fam] : 0) || 1) / 1e6;
     p = { in: FALLBACK.in * k, cw5: FALLBACK.cw5 * k, cw1h: FALLBACK.cw1h * k, cr: FALLBACK.cr * k, out: FALLBACK.out * k, source: 'fallback' };
   }
   priceCache.set(key, p);

@@ -7,8 +7,8 @@ import { projectFiles } from './roots';
 import { loadFile } from './parse';
 import type { SessionTail } from '../types';
 /** The most recently written main-session transcript. */
-function latestFile(projectFilter: string = ''): { f: string; mtimeMs: number; size: number; }| null {
-  let best: { f: string; mtimeMs: number; size: number; }| null = null;
+function latestFile(projectFilter: string = ''): { f: string; mtimeMs: number; size: number } | null {
+  let best: { f: string; mtimeMs: number; size: number } | null = null;
   for (const f of projectFiles(projectFilter, { localOnly: true })) {
     if (f.includes(`${path.sep}subagents${path.sep}`)) continue;
     let st; try { st = fs.statSync(f); } catch { continue; }
@@ -37,7 +37,7 @@ const MODEL_SWITCH = /local-command-stdout>Set model to[^`<]*`([A-Za-z0-9._\-[\]
  * Cheap: context size of one main session, from the file tail.
  * { ctx, ageMs, model, compacted?, title, sid, file }. The model follows a `/model` switch immediately.
  */
-function sessionTail(file: string, mtimeMs: number, size: number): SessionTail| null {
+function sessionTail(file: string, mtimeMs: number, size: number): SessionTail | null {
   const len = Math.min(size, 600 * 1024);
   const buf = Buffer.alloc(len);
   const fd = fs.openSync(file, 'r');
