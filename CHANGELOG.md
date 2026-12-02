@@ -2,6 +2,17 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-02
+
+### Fixed
+
+- Changes to `~/.claude.json` made within the same timestamp tick (common on Windows) could be missed, so the format check and prices were read from stale data. The cache now also compares the file size.
+
+### Changed
+
+- `npm test` works on Windows shells (the test file list is built by `scripts/run-tests.ts` instead of a shell glob).
+- CI uses the Node 24 releases of `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` and `softprops/action-gh-release`.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
