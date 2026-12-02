@@ -2,7 +2,7 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-03
 
 ### Added
 
@@ -18,6 +18,7 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 
 ### Changed
 
+- CI can be run by hand (`workflow_dispatch`).
 - CI runs the integration suite in a real VS Code (downloaded with `@vscode/test-electron`) on Linux, macOS and Windows, plus the oldest supported VS Code (1.85.0) on Linux, with a fixture home.
 - Tests: versioned fixtures of real record shapes, cross-platform cases (CRLF, BOM, Windows-style paths, non-ASCII home folder), end-to-end checks from engine to panel and export.
 
