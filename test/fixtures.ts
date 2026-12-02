@@ -9,6 +9,7 @@ const HOUR = 3600e3;
 function setup() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whylimit-test-'));
   process.env.HOME = home;
+  process.env.USERPROFILE = home; // os.homedir() reads this one on Windows
   fs.mkdirSync(path.join(home, '.claude', 'projects'), { recursive: true });
   return home;
 }

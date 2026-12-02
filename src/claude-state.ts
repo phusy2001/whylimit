@@ -41,7 +41,7 @@ function toWindow(w: Record<string, any> | null | undefined): UsageWindow | null
 function readClaudeState(): ClaudeState {
   let st; try { st = fs.statSync(CLAUDE_JSON); } catch { return { stamp: 0, prices: {}, util: null, mcpDisabled: {}, known: false, signedIn: null }; }
   if (cache.value && cache.mtimeMs === st.mtimeMs) return cache.value;
-  let d: Record<string, any> = {}; try { d = JSON.parse(fs.readFileSync(CLAUDE_JSON, 'utf8')); } catch { /* keep empty */ }
+  let d: Record<string, any> = {}; try { const x = JSON.parse(fs.readFileSync(CLAUDE_JSON, 'utf8')); if (x && typeof x === 'object' && !Array.isArray(x)) d = x; } catch { /* keep empty */ }
   const prices: Record<string, Price> = {};
   for (const [model, e] of Object.entries<any>(d.additionalModelCostsCache || {})) {
     const p = toPrice(e); if (p) prices[model] = p;

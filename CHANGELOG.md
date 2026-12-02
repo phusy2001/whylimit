@@ -2,6 +2,23 @@
 
 All notable changes to WhyLimit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Spike warning.** When today costs at least 2.5× the median of the last two weeks' active days (and more than any of them), the Overview says so and a notification appears once a day.
+- **By project.** In the all-projects view, the costliest projects with their share and how each moved against the previous period.
+- **Languages:** Japanese, Simplified Chinese and Spanish, with a language picker in the panel header (`whylimit.language` accepts `en`, `vi`, `ja`, `zh-CN`, `es`). English is now the fallback for an unknown value.
+- **Demo data and screenshots:** `npm run demo` opens VS Code on a made-up history; `npm run screenshots` regenerates the README images.
+- Marketplace metadata (icon, categories, banner, repository links), community files (`CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates) and a tag-driven release workflow (GitHub Release, Visual Studio Marketplace, Open VSX).
+
+### Changed
+
+- CI runs on Linux, macOS and Windows (Node 20, plus Node 22 on Linux), audits runtime dependencies and builds the `.vsix`.
+- The transcript reader also accepts JSON with spaces after colons, so a cosmetic change in Claude Code's files no longer empties the report. A record with an unreadable timestamp is now skipped instead of counted, and a `~/.claude.json` holding `null` or a list no longer throws.
+- Windows: backslash paths in the edited-files list and the short path display; the test home folder also sets `USERPROFILE`.
+- `npm run package` uses `@vscode/vsce` from devDependencies instead of `npx --yes`.
+
 ## [1.1.2] - 2026-12-02
 
 No change to what the extension shows or does: this release is about maintainability. Analysis results, the panel HTML and the Markdown export were compared with the previous build on real data and match.

@@ -2,6 +2,7 @@
 
 import * as vscode from 'vscode';
 import { html, page } from '../render';
+import { LANGS } from '../i18n';
 import { cfg, T } from './config';
 import type { Commands, Refresh } from './commands';
 import type { Insights } from './insights';
@@ -79,7 +80,7 @@ class Panel {
     switch (m.c) {
       case 'days': await c.update('days', m.v, G); break;
       case 'scope': await c.update('scope', m.v === 'all' ? 'all' : 'workspace', G); break;
-      case 'lang': await c.update('language', c.get('language') === 'vi' ? 'en' : 'vi', G); break;
+      case 'lang': if (typeof m.v === 'string' && m.v in LANGS) await c.update('language', m.v, G); break;
       case 'session': this.insights.selectedSession = m.v; break;
       case 'copy': await vscode.env.clipboard.writeText(String(m.v)); vscode.window.showInformationMessage(T().copied); return;
       case 'calibrate': return commands.calibrate();

@@ -1,4 +1,4 @@
-// The panel (render.ts) and the Markdown export, run on a rich fake history in both languages:
+// The panel (render.ts) and the Markdown export, run on a rich fake history in every language:
 // every tab, every chart mode, with and without a project, quota and tracked suggestions.
 // The checks are about structure and "no holes" (no undefined/NaN in the text), not exact wording.
 
@@ -101,9 +101,9 @@ const compute = (c: Config, days?: number): PanelData => {
 /** The panel's text without the inlined stylesheet and script (those legitimately mention undefined, NaN…). */
 const visible = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script>[\s\S]*?<\/script>/g, '');
 const HOLES = /undefined|NaN|\[object|Infinity|null<|>null/;
-const langs = [['en', I.en], ['vi', I.vi]] as const;
+const langs = Object.entries(I.LANGS);
 
-test('the panel: every tab renders in both languages for 1, 7 and 30 days, in a project and across all projects', () => {
+test('the panel: every tab renders in every language for 1, 7 and 30 days, in a project and across all projects', () => {
   for (const [name, t] of langs) {
     for (const days of [1, 7, 30]) {
       for (const scope of ['workspace', 'all'] as const) {
@@ -163,7 +163,7 @@ test('the panel: no data, no history, and the fallback to all projects', () => {
   assert.match(page(I.en, '<p>x</p>'), /<p>x<\/p>/);
 });
 
-test('the Markdown export: every section, both languages, titles hidden or shown', () => {
+test('the Markdown export: every section, every language, titles hidden or shown', () => {
   const c = compute(conf({ scope: 'all', days: 7 }), 7);
   for (const [name, t] of langs) {
     for (const showTitles of [false, true]) {

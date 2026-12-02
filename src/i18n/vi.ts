@@ -12,7 +12,7 @@ export const vi: Texts = {
   analyzing: 'Đang phân tích lịch sử sử dụng…',
   scope: 'Xem:', scopeProject: (n) => n, scopeProjectTip: (n) => `Chỉ dự án đang mở: ${n}`, scopeAll: 'Tất cả dự án',
   periodPre: 'Trong', periodPost: 'ngày qua',
-  btnRefresh: 'Làm mới', langBtn: 'English',
+  btnRefresh: 'Làm mới', langName: 'Tiếng Việt',
   updated: { now: 'Vừa cập nhật', min: (m) => `Cập nhật ${m} phút trước`, hour: (h) => `Cập nhật ${h} giờ trước` },
   tabs: { overview: 'Tổng quan', culprits: 'Thủ phạm', sessions: 'Phiên', progress: 'Tiến độ' },
   headlineGood: 'Bạn đang dùng hợp lý — chưa có điểm nào đáng lo.',
@@ -56,6 +56,9 @@ export const vi: Texts = {
   trendFlat: (d) => `Gần như không đổi so với ${d} ngày trước đó.`,
   trendTop: (s) => `Phiên tốn nhất: "${s.title || '(chưa đặt tên)'}" (${n0(s.share)}%).`,
   trendNone: 'Chưa có dữ liệu giai đoạn trước để so sánh.',
+  spikeLine: (x) => `Hôm nay đang tốn gấp khoảng ${n0(x)} lần một ngày bình thường gần đây. Xem phiên tốn nhất bên dưới.`,
+  secMovers: 'Theo dự án',
+  moverRow: (m) => `${m.project}: ${n0(m.share)}% mức dùng, ${m.pct == null ? 'mới xuất hiện trong giai đoạn này' : Math.abs(m.pct) < 5 ? 'gần như không đổi so với trước' : m.pct > 0 ? `tăng ${n0(m.pct)}%` : `giảm ${n0(Math.abs(m.pct))}%`}`,
   secQuota: 'Hạn mức',
   five: {
     title: 'Phiên 5 giờ hiện tại', weekTitle: 'Theo tuần',
@@ -213,6 +216,7 @@ export const vi: Texts = {
     tipQuota: (f, w) => `Hạn mức: ${f ? `5 giờ ~${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `tuần ~${n0(w.livePct)}%` : ''}.`,
     alert: (k) => `Hội thoại hiện tại đã dài ${k}k token — mỗi lượt tiếp theo sẽ tốn hơn. Nên /compact, hoặc bàn giao sang phiên mới.`,
     alertBtn: 'Sao chép /compact', alertHandoff: 'Sao chép bản bàn giao',
+    spikeAlert: (x) => `Mức dùng hôm nay gấp khoảng ${n0(x)} lần một ngày bình thường gần đây.`,
   },
   calibrate: {
     prompt: 'Nhập % hạn mức bạn đang dùng (xem bằng /usage trong Claude Code), ví dụ 62',

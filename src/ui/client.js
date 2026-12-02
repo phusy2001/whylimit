@@ -8,7 +8,7 @@ document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{if(!b.classL
 document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{if(!b.classList.contains('on'))post({c:'days',v:+b.dataset.days})});
 const upd=$('upd');if(upd){const s=JSON.parse(upd.dataset.s),at=+upd.dataset.at;const tick=()=>{const m=Math.floor((Date.now()-at)/60000);upd.textContent=m<1?s.now:m<60?s.min.replace('#',m):s.hour.replace('#',Math.floor(m/60));};tick();setInterval(tick,30000);}
 if($('r'))$('r').onclick=()=>post({c:'refresh'});
-if($('l'))$('l').onclick=()=>post({c:'lang'});
+if($('l'))$('l').onchange=()=>post({c:'lang',v:$('l').value});
 if($('cal'))$('cal').onclick=()=>post({c:'calibrate'});
 if($('export'))$('export').onclick=()=>post({c:'export'});
 if($('keepHistory'))$('keepHistory').onclick=()=>post({c:'keepHistory'});

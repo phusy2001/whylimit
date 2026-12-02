@@ -1,0 +1,47 @@
+# Publishes a release when a version tag is pushed (git tag v1.2.0 && git push origin v1.2.0).
+# Needs these repository secrets for the store steps; a step without its secret is skipped:
+#   VSCE_PAT  Personal Access Token for the Visual Studio Marketplace (publisher in package.json)
+#   OVSX_PAT  Access token for Open VSX (VSCodium, Cursor and others)
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: The tag must match package.json
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} does not match package.json version $v"; exit 1; }
+      - run: npm audit --omit=dev
+      - run: npm run package # runs lint, typecheck and tests, then builds the .vsix into build/
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v=$(node -p "require('./package.json').version")
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: notes.md
+          files: build/*.vsix
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        if: env.VSCE_PAT != ''
+        run: npx vsce publish --packagePath build/*.vsix
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx@1.4.0 publish build/*.vsix -p "$OVSX_PAT"

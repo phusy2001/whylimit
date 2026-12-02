@@ -7,13 +7,36 @@
     "claude code",
     "usage",
     "tokens",
-    "limits"
+    "limits",
+    "cost",
+    "quota",
+    "insights",
+    "anthropic"
   ],
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1f2937",
+    "theme": "dark"
+  },
   "version": "1.1.2",
   "license": "MIT",
-  "publisher": "local",
+  "author": "Nguyen Ngoc Phu Sy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/phusy2001/whylimit.git"
+  },
+  "homepage": "https://github.com/phusy2001/whylimit#readme",
+  "bugs": {
+    "url": "https://github.com/phusy2001/whylimit/issues"
+  },
+  "publisher": "phusy2001",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.85.0",
+    "node": ">=20"
   },
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -90,8 +113,18 @@
         "whylimit.language": {
           "type": "string",
           "enum": [
+            "en",
             "vi",
-            "en"
+            "ja",
+            "zh-CN",
+            "es"
+          ],
+          "enumDescriptions": [
+            "English",
+            "Tiếng Việt",
+            "日本語",
+            "简体中文",
+            "Español"
           ],
           "default": "en",
           "description": "Language of the panel and messages."
@@ -129,17 +162,20 @@
     "lint": "eslint .",
     "vscode:prepublish": "npm run check && tsx scripts/build.ts --minify",
     "test:integration": "tsx scripts/build.ts && tsx test/integration/run.ts",
+    "screenshots": "tsx scripts/screenshots.ts",
+    "demo": "tsx scripts/build.ts && tsx scripts/demo-data.ts",
     "install-local": "tsx scripts/build.ts && tsx scripts/install-local.ts",
     "uninstall-local": "tsx scripts/install-local.ts --uninstall",
-    "package": "node -e \"require('fs').mkdirSync('build',{recursive:true})\" && npx --yes @vscode/vsce package --allow-missing-repository --out build/"
+    "package": "node -e \"require('fs').mkdirSync('build',{recursive:true})\" && vsce package --out build/"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.17.0",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.5",
-    "eslint": "10.15.0",
-    "globals": "17.14.0",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
     "jiti": "^2.7.0",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3",

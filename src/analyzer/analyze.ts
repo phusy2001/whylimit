@@ -17,7 +17,7 @@ import type { AnalysisResult, RunState } from '../types';
 function newResult({ days, offsetDays, projectFilter, keepTimes, lite }: { days: number; offsetDays: number; projectFilter: string; keepTimes: boolean; lite: boolean }): AnalysisResult {
   return {
     days, offsetDays, projectFilter, sessions: 0, requests: 0, total: 0,
-    tokenType: {}, model: {}, agent: {}, skill: {}, mcp: {}, session: {}, day: {}, hour: {},
+    tokenType: {}, model: {}, agent: {}, skill: {}, mcp: {}, session: {}, project: {}, day: {}, hour: {},
     ctx: limitsFor(null), modelCost: {}, cacheReadByCtx: {}, drivers: {}, format: { files: 0, assistant: 0, usable: 0 }, baseline: { sum: 0, n: 0 }, compactions: 0,
     autoCompact: { n: 0, preSum: 0 }, // compactions Claude had to do itself because the chat got too long
     longCtxSaving: 0, thinking: 0, priceSource: 'table',
@@ -48,7 +48,10 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
     const F = loadFile(f, st.mtimeMs);
     R.format.files++; R.format.assistant += F.fmt.assistant; R.format.usable += F.fmt.usable;
     const sink = makeSink(R, R.lite ? projectOf(f) : '');
+    const totalBefore = R.total;
     const main = costRequests(S, F, f, sink.L8);
+    const spent = R.total - totalBefore;
+    if (spent > 0) { const p = projectOf(f); R.project[p] = (R.project[p] || 0) + spent; }
     if (!main.length) continue;
 
     if (F.baseline && main[0].r.t > latestT) {

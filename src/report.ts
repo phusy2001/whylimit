@@ -3,7 +3,7 @@
 
 // [warn, bad] thresholds, in % (baseline: k tokens)
 import { DAY, RANK } from './constants';
-import type { ActionItem, AnalysisResult, BaselineView, Chart, CostPoint, FiveBlocks, Level, Metric, MetricId, MetricOf, MetricSource as Src, Quota, Report } from './types';
+import type { ActionItem, AnalysisResult, BaselineView, Chart, CostPoint, FiveBlocks, Level, Metric, MetricId, MetricOf, MetricSource as Src, ProjectMove, Quota, Report, Spike } from './types';
 const LIMITS: Record<MetricId, [number, number]> = {
   longCtx: [15, 30], baseline: [30, 60], bigModel: [30, 60], subagents: [20, 40], output: [20, 35],
 };
@@ -80,7 +80,7 @@ const bigOf = (R: Src) => (R.bigCost != null ? R.bigCost : ((R.model && R.model.
 /**
  * Turns an analysis into the language-neutral report. `prev` is the period before, for the trend.
  */
-function buildReport(R: AnalysisResult, prev: { total: number } | null | undefined, { quota = null }: { quota?: Quota | null } = {}): Report {
+function buildReport(R: AnalysisResult, prev: { total: number; project?: Record<string, number> } | null | undefined, { quota = null }: { quota?: Quota | null } = {}): Report {
   const T = R.total || 1;
   const ctx = R.ctx;
   const pct = (v: number | undefined) => (100 * (v || 0)) / T;
@@ -135,6 +135,8 @@ function buildReport(R: AnalysisResult, prev: { total: number } | null | undefin
   let trend = null;
   if (prev && prev.total > 0) trend = { pct: ((R.total - prev.total) / prev.total) * 100, days: R.days, topSession: topSessions[0] || null };
 
+  const movers = projectMoves(R.project, prev && prev.project, T);
+
   // One day of data is a single bar, so the 1-day view is split by hour instead.
   // `partial` marks the bucket still in progress (today / this hour) so it isn't read as "low".
   const live = !R.offsetDays;
@@ -167,10 +169,45 @@ function buildReport(R: AnalysisResult, prev: { total: number } | null | undefin
   return {
     empty: !R.requests, days: R.days, ctxK: { warn: Math.round(ctx.warn / 1000), alert: Math.round(ctx.alert / 1000), source: ctx.source, fullK: ctx.fullK },
     headline: { healthy, cause: worst.id, savingPct },
-    metrics, actions: uniq.slice(0, 5), topSessions, trend, quota: quota || { five: null, week: null }, chart, drivers,
+    metrics, actions: uniq.slice(0, 5), topSessions, trend, movers, quota: quota || { five: null, week: null }, chart, drivers,
     sessions: R.sessions, requests: R.requests, baselineK: Math.round(metrics[1].value), compactions: R.compactions, autoCompacts: R.autoCompact.n,
     culprits: { baseline: baselineGroups(R.latestBaseline), commands, reads, repeats, routine },
   };
+}
+
+/** Readable name of a project folder: `-Users-me-work-app` becomes `work-app` (the encoding cannot be reversed exactly). */
+const projectLabel = (key: string) => key.split('-').filter(Boolean).slice(-2).join('-') || key;
+
+/** The costliest projects with how each moved against the period before. Empty when fewer than two projects have cost. */
+function projectMoves(now: Record<string, number> | undefined, before: Record<string, number> | null | undefined, total: number, max = 4): ProjectMove[] {
+  const rows = Object.entries(now || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (rows.length < 2) return [];
+  return rows.slice(0, max).map(([project, v]) => {
+    const was = (before && before[project]) || 0;
+    return { project: projectLabel(project), share: (100 * v) / total, pct: was > 0 ? ((v - was) / was) * 100 : null };
+  });
+}
+
+// A day counts as a spike at this many times the median of the recent active days, and above all of them.
+const SPIKE_RATIO = 2.5;
+const SPIKE_MIN_DAYS = 5;
+/**
+ * Is today (so far) far more expensive than usual? Compares today with the median of the other days
+ * that had any usage in the last 14, and needs it to beat every one of them, so busy weeks stay quiet.
+ * `times` = [timestamp, cost] per request. Returns null when there is too little history.
+ */
+function detectSpike(times: CostPoint[] | null | undefined, now = Date.now()): Spike | null {
+  if (!times || !times.length) return null;
+  const key = (t: number) => new Date(t).toLocaleDateString('sv');
+  const today = key(now);
+  const perDay: Record<string, number> = {};
+  for (const [t, c] of times) if (t >= now - 14 * DAY && t <= now) perDay[key(t)] = (perDay[key(t)] || 0) + c;
+  const cost = perDay[today] || 0;
+  const prior = Object.entries(perDay).filter(([d]) => d !== today).map(([, c]) => c).sort((a, b) => a - b);
+  if (!cost || prior.length < SPIKE_MIN_DAYS) return null;
+  const median = prior[Math.floor(prior.length / 2)];
+  if (!(median > 0) || cost < SPIKE_RATIO * median || cost <= prior[prior.length - 1]) return null;
+  return { ratio: cost / median };
 }
 
 /**
@@ -217,4 +254,4 @@ function beforeAfter(a: { id: string; server?: string | null }, before: Src, aft
   return { kind: b.kind, before: b.v, after: f.v, verdict, nBefore, nAfter };
 }
 
-export { buildReport, beforeAfter, metricFor, fiveHourBlocks, actionKey, actionServer, LIMITS, SNIPPETS, RULE_MARKER, MIN_REQUESTS };
+export { buildReport, beforeAfter, metricFor, fiveHourBlocks, detectSpike, projectMoves, actionKey, actionServer, LIMITS, SNIPPETS, RULE_MARKER, MIN_REQUESTS };

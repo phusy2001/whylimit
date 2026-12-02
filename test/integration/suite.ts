@@ -15,8 +15,8 @@ async function run() {
 
   let api: any = null;
   await check('extension activates', async () => {
-    const ext = vscode.extensions.getExtension('local.whylimit');
-    assert(ext, 'local.whylimit not found');
+    const ext = vscode.extensions.getExtension(`${pkg.publisher}.${pkg.name}`);
+    assert(ext, `${pkg.publisher}.${pkg.name} not found`);
     api = (await ext!.activate())._test;
     assert(api, 'no test API returned');
   });

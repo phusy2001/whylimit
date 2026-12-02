@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as A from './analyzer';
-import { buildReport, beforeAfter, fiveHourBlocks, actionKey, actionServer, RULE_MARKER } from './report';
+import { buildReport, beforeAfter, detectSpike, fiveHourBlocks, actionKey, actionServer, RULE_MARKER } from './report';
 import { estimateQuota, ingestAuto } from './quota';
 import { readClaudeState, retention } from './claude-state';
 import * as history from './history';
@@ -166,6 +166,7 @@ function compute(c0: Config, input: ComputeInput = {}): ComputeResult {
   try { times = quotaTimes(c, 0); Q = estimateQuota({ times, calib: sync.calib }); } catch { /* quota is optional */ }
   const rep = buildReport(R, prev, { quota: Q });
   try { rep.five = fiveHourBlocks(times); } catch { rep.five = null; }
+  try { rep.spike = detectSpike(times); } catch { rep.spike = null; }
   rep.formatIssues = formatIssues(R);
   try { rep.signedIn = readClaudeState().signedIn; } catch { rep.signedIn = null; }
   rep.hasHistory = fellBack || !rep.empty || A.projectFiles('').length > 0;
@@ -203,10 +204,11 @@ function status(c0: Config, input: { calib?: CalibPoint[] } = {}): StatusResult 
   });
   const sync = syncCalib(input.calib);
   let Q: Quota | null = null;
-  try { Q = estimateQuota({ times: quotaTimes(c, 2 * 60e3), calib: sync.calib }); } catch { /* ignore */ }
+  let spike = null;
+  try { const times = quotaTimes(c, 2 * 60e3); Q = estimateQuota({ times, calib: sync.calib }); spike = detectSpike(times); } catch { /* ignore */ }
   const defaults = A.limitsFor(null);
   let signedIn = null; try { signedIn = readClaudeState().signedIn; } catch { /* ignore */ }
-  return { sessions: list, Q, signedIn, defaults: { warn: defaults.warn, alert: defaults.alert, source: defaults.source, fullK: 0 }, calib: sync.changed ? sync.calib : null };
+  return { sessions: list, Q, signedIn, spike, defaults: { warn: defaults.warn, alert: defaults.alert, source: defaults.source, fullK: 0 }, calib: sync.changed ? sync.calib : null };
 }
 
 function handoff(c: Config) { configure(c); return A.handoffFacts(projectFilter(effective(c).c)); }

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ctxOf } from './util';
 import { projectFiles } from './roots';
-import { loadFile } from './parse';
+import { loadFile, lineIs } from './parse';
 import type { SessionTail } from '../types';
 /** The most recently written main-session transcript. */
 function latestFile(projectFilter: string = ''): { f: string; mtimeMs: number; size: number } | null {
@@ -21,7 +21,7 @@ function latestFile(projectFilter: string = ''): { f: string; mtimeMs: number; s
 function lastModel(lines: string[], i: number) {
   for (let j = i - 1; j >= 0; j--) {
     const l = lines[j];
-    if (!l.includes('"type":"assistant"') || l.includes('"isSidechain":true')) continue;
+    if (!lineIs(l, 'assistant') || lineIs(l, 'sidechain')) continue;
     try { const d = JSON.parse(l); if (d.message && d.message.model) return d.message.model; } catch { /* partial */ }
   }
   return null;
@@ -44,21 +44,21 @@ function sessionTail(file: string, mtimeMs: number, size: number): SessionTail |
   try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
   const lines = buf.toString('utf8').split('\n');
   let switched = null; let title = '';
-  for (const l of lines) if (l.startsWith('{"type":"ai-title"')) { try { title = JSON.parse(l).aiTitle || title; } catch { /* partial */ } }
+  for (const l of lines) if (lineIs(l, 'title')) { try { title = JSON.parse(l).aiTitle || title; } catch { /* partial */ } }
   const base = { ageMs: Date.now() - mtimeMs, title, sid: path.basename(file, '.jsonl'), file };
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i];
     if (!switched && l.includes('local-command-stdout>Set model to')) { const m = MODEL_SWITCH.exec(l); if (m) switched = m[1]; }
     // /compact writes a boundary record but no assistant usage until the next reply,
     // so a boundary newer than the last usage means the context is now the post-compact size.
-    if (l.includes('"subtype":"compact_boundary"') && !l.includes('"isSidechain":true')) {
+    if (lineIs(l, 'compact') && !lineIs(l, 'sidechain')) {
       try {
         const m = JSON.parse(l).compactMetadata || {};
         if (m.postTokens > 0) return { ...base, ctx: m.postTokens, compacted: true, model: switched || lastModel(lines, i) };
       } catch { /* partial first line */ }
       continue;
     }
-    if (!l.includes('"type":"assistant"') || l.includes('"isSidechain":true')) continue;
+    if (!lineIs(l, 'assistant') || lineIs(l, 'sidechain')) continue;
     try {
       const d = JSON.parse(l); const u = d.message && d.message.usage;
       if (u && ctxOf(u) > 0) return { ...base, ctx: ctxOf(u), model: switched || d.message.model };
@@ -93,7 +93,7 @@ function handoffFacts(projectFilter = '') {
   const edited = [];
   for (const r of F.reqs) for (const c of r.calls) {
     if (['Edit', 'Write', 'NotebookEdit'].includes(c.name) && c.key) {
-      const rel = F.cwd && c.key.startsWith(F.cwd + '/') ? c.key.slice(F.cwd.length + 1) : c.key;
+      const rel = F.cwd && (c.key.startsWith(F.cwd + '/') || c.key.startsWith(F.cwd + '\\')) ? c.key.slice(F.cwd.length + 1) : c.key; // Windows paths use a backslash
       const i = edited.indexOf(rel); if (i >= 0) edited.splice(i, 1); edited.push(rel);
     }
   }

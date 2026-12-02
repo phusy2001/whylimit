@@ -232,6 +232,8 @@ export interface AnalysisResult {
   skill: Record<string, number>;
   mcp: Record<string, number>;
   session: Record<string, number>;
+  /** Cost per project folder. */
+  project: Record<string, number>;
   day: Record<string, number>;
   hour: Record<string, number>;
   ctx: Limits;
@@ -313,6 +315,18 @@ export interface Trend {
   topSession: TopSession | null;
 }
 
+/** One project's share of the period and how it moved against the period before (null = it did not exist then). */
+export interface ProjectMove {
+  project: string;
+  share: number;
+  pct: number | null;
+}
+
+/** Today costs far more than a typical recent day. `ratio` is today / the median of the previous active days. */
+export interface Spike {
+  ratio: number;
+}
+
 export interface ChartBar {
   key: string;
   at: number;
@@ -378,6 +392,8 @@ export interface Report {
   actions: ActionItem[];
   topSessions: TopSession[];
   trend: Trend | null;
+  movers: ProjectMove[];
+  spike?: Spike | null;
   quota: Quota;
   chart: Chart;
   drivers: DriverRow[];
@@ -502,6 +518,7 @@ export interface StatusResult {
   sessions: SessionStatus[];
   Q: Quota | null;
   signedIn: boolean | null;
+  spike: Spike | null;
   defaults: { warn: number, alert: number, source: Limits['source'], fullK: number };
   calib: CalibPoint[] | null;
 }
@@ -545,7 +562,7 @@ export type ViewModel = Omit<ComputeResult, 'state'> & { t: Texts, state: PanelS
 
 // ---- extension.ts ---------------------------------------------------------------------------------
 /** Panel (ui/client.js) -> extension. */
-export type WebviewMessage = { c: 'days', v: number } | { c: 'scope', v: string } | { c: 'lang' } | { c: 'session', v: string } | { c: 'copy', v: unknown }   | { c: 'calibrate' } | { c: 'export' } | { c: 'guard', v: boolean } | { c: 'keepHistory' } | { c: 'openSettings' } | { c: 'refresh' }   | { c: 'apply', v: { id: string, server?: string | null } } | { c: 'untrack', v: string };
+export type WebviewMessage = { c: 'days', v: number } | { c: 'scope', v: string } | { c: 'lang'; v: string } | { c: 'session', v: string } | { c: 'copy', v: unknown }   | { c: 'calibrate' } | { c: 'export' } | { c: 'guard', v: boolean } | { c: 'keepHistory' } | { c: 'openSettings' } | { c: 'refresh' }   | { c: 'apply', v: { id: string, server?: string | null } } | { c: 'untrack', v: string };
 
 /** A ComputeResult with the panel's extra state. */
 export type PanelData = Omit<ComputeResult, 'state'> & { state: PanelState };

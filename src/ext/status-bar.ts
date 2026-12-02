@@ -7,6 +7,7 @@ import { T, conf } from './config';
 import type { Commands } from './commands';
 import type { EngineClient } from './engine-client';
 import type { Store } from './store';
+import type { StatusResult } from '../types';
 
 class StatusBar {
   readonly item: vscode.StatusBarItem;
@@ -43,6 +44,7 @@ class StatusBar {
       const res = await this.engine.call('status', conf(), { calib: this.store.calib() });
       await this.store.persist(res);
       const { sessions, Q } = res;
+      this.notifySpike(res.spike);
       // Several sessions at once: show the one that costs most per turn (highest level, then longest).
       const worst = [...sessions].sort((a, b) => RANK[b.level] - RANK[a.level] || b.ctx - a.ctx)[0];
       const lim = worst ? worst.lim : res.defaults;
@@ -69,6 +71,18 @@ class StatusBar {
       const was = this.lastLevel; this.lastLevel = lvl;
       if (lvl === 'bad' && was !== 'bad') this.alert(k); // once per transition into "too long"
     } catch { /* keep the previous status */ }
+  }
+
+  /** At most once per day: today costs far more than a typical day. Not awaited, like alert(). */
+  private notifySpike(spike: StatusResult['spike']) {
+    if (!spike) return;
+    const day = new Date().toLocaleDateString('sv');
+    if (this.store.get<string>('spikeDay') === day) return;
+    void this.store.set('spikeDay', day);
+    const t = T();
+    vscode.window.showWarningMessage(t.status.spikeAlert(spike.ratio), t.btnOpen).then((pick) => {
+      if (pick === t.btnOpen) void vscode.commands.executeCommand('whylimit.open');
+    }, () => {});
   }
 
   /** Not awaited by the caller: the notification can stay open for a long time and must not hold up status updates. */

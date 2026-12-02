@@ -3,7 +3,7 @@
 import { version as VERSION } from '../package.json';
 import { MIN_REQUESTS, actionKey, actionServer } from './report';
 import { isLive, isPaced } from './quota';
-import { actionText, metricText } from './i18n';
+import { actionText, metricText, LANGS } from './i18n';
 import { CSS, CLIENT_JS } from './ui/assets';
 import { markdown } from './ui/markdown';
 import type { Chart, HistoryState, Limits, Quota, Report, SessionInfo, Texts, ViewModel } from './types';
@@ -53,9 +53,10 @@ function tabOverview({ R, rep, t, state }: ViewModel) {
   if (rep.trend) {
     const p = rep.trend.pct;
     const line = Math.abs(p) < 5 ? t.trendFlat(rep.days) : p > 0 ? t.trendUp(p, rep.days) : t.trendDown(p, rep.days);
-    trend = `<p>${esc(line)}</p>${rep.trend.topSession ? `<p class="muted">${esc(t.trendTop(rep.trend.topSession))}</p>` : ''}`;
+    trend = `<p>${esc(line)}</p>${rep.spike ? `<p class="spike">${esc(t.spikeLine(rep.spike.ratio))}</p>` : ''}${rep.trend.topSession ? `<p class="muted">${esc(t.trendTop(rep.trend.topSession))}</p>` : ''}`;
   }
 
+  const movers = rep.movers.length ? `<h3>${t.secMovers}</h3>${rep.movers.map((m) => `<div class="srow">${esc(t.moverRow(m))}</div>`).join('')}` : '';
   const quota = quotaSection(rep, t);
 
   const daily = chart(rep.chart, T, t);
@@ -67,7 +68,7 @@ function tabOverview({ R, rep, t, state }: ViewModel) {
 <h2>${t.secActions}</h2>${actions}
 <h2>${t.secHealth}</h2><div class="cards">${cards}</div>
 <h2>${t.secQuota}</h2>${quota}
-<h2>${t.secTrend}</h2>${trend}
+<h2>${t.secTrend}</h2>${trend}${movers}
 <h2>${t.secSessions}</h2>${sessions}
 <h2>${rep.chart.mode === 'hour' ? t.secHourly : t.secDaily}</h2>${daily}
 <details class="adv"><summary>${t.advanced}</summary>
@@ -281,7 +282,7 @@ function html(ctx: ViewModel&{ scope: string }) {
   const top = `<div class="top"><h1>${t.title}</h1><div class="meta">
   <span id="upd" class="muted small2" data-at="${Date.now()}" data-s="${esc(JSON.stringify({ now: t.updated.now, min: t.updated.min('#'), hour: t.updated.hour('#') }))}"></span>
   <button id="r" class="icon" title="${esc(t.btnRefresh)}" aria-label="${esc(t.btnRefresh)}">↻</button>
-  <button id="l" class="link">${t.langBtn}</button></div></div>`;
+  <select id="l" aria-label="Language">${Object.entries(LANGS).map(([code, x]) => `<option value="${code}"${code === t.lang ? ' selected' : ''}>${esc(x.langName)}</option>`).join('')}</select></div></div>`;
   const controls = `<div class="controls">
   <span class="seg"><span class="muted">${t.scope}</span>
     <button class="${scope === 'workspace' ? 'on' : ''} proj" data-scope="workspace" title="${esc(t.scopeProjectTip(proj))}" ${projectName && !fellBack ? '' : 'disabled'}>${esc(t.scopeProject(proj))}</button><button class="${scope === 'all' ? 'on' : ''}" data-scope="all">${t.scopeAll}</button></span>

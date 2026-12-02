@@ -11,7 +11,7 @@ export const en: Texts = {
   noHistory: { title: 'No Claude Code history on this computer yet', body: 'WhyLimit reads the conversation history Claude Code keeps in ~/.claude/projects. Use Claude Code (in a terminal or in VS Code) for a while and come back; this page fills in by itself. If you use Claude Code on another computer, you can copy that folder here and add it in Settings.', btn: 'Open Settings: extra data folders' }, analyzing: 'Analyzing your usage history…',
   scope: 'Show:', scopeProject: (n) => n, scopeProjectTip: (n) => `Only the open project: ${n}`, scopeAll: 'All projects',
   periodPre: 'Last', periodPost: 'days',
-  btnRefresh: 'Refresh', langBtn: 'Tiếng Việt',
+  btnRefresh: 'Refresh', langName: 'English',
   updated: { now: 'Updated just now', min: (m) => `Updated ${m} min ago`, hour: (h) => `Updated ${h} h ago` },
   tabs: { overview: 'Overview', culprits: 'Culprits', sessions: 'Sessions', progress: 'Progress' },
   headlineGood: 'Your usage looks healthy — nothing stands out.',
@@ -54,6 +54,9 @@ export const en: Texts = {
   trendFlat: (d) => `About the same as the previous ${d} days.`,
   trendTop: (s) => `Costliest session: "${s.title || '(untitled)'}" (${n0(s.share)}%).`,
   trendNone: 'No earlier data to compare with.',
+  spikeLine: (x) => `Today is costing about ${n0(x)}× a typical recent day. Check the costliest session below.`,
+  secMovers: 'By project',
+  moverRow: (m) => `${m.project}: ${n0(m.share)}% of usage, ${m.pct == null ? 'new in this period' : Math.abs(m.pct) < 5 ? 'about the same as before' : m.pct > 0 ? `up ${n0(m.pct)}%` : `down ${n0(Math.abs(m.pct))}%`}`,
   secQuota: 'Quota',
   five: {
     title: 'Current 5-hour block', weekTitle: 'Weekly',
@@ -205,6 +208,7 @@ export const en: Texts = {
     tipQuota: (f, w) => `Limits: ${f ? `5-hour ~${n0(f.livePct)}%` : ''}${f && w ? ' · ' : ''}${w ? `weekly ~${n0(w.livePct)}%` : ''}.`,
     alert: (k) => `The current conversation is ${k}k tokens — every next turn costs more. Consider /compact, or hand off to a new session.`,
     alertBtn: 'Copy /compact', alertHandoff: 'Copy hand-off',
+    spikeAlert: (x) => `Today's usage is about ${n0(x)}× a typical recent day.`,
   },
   calibrate: {
     prompt: 'Enter the % of quota you are using (see /usage in Claude Code), e.g. 62',

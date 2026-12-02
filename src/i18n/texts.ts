@@ -1,6 +1,6 @@
 // The shape every language must provide: vi.ts and en.ts are both typed `Texts`, so a missing key,
 // a different parameter or a different return type in one language fails `npm run typecheck`.
-import type { ActionItem, ActionOf, BaselineView, BeforeAfter, Culprits, FiveBlocks, Handoff, Jump, Limits, LiveWindow, MetricId, MetricOf, PacedWindow, Repeat, Report, SessionStatus, TopSession } from '../types';
+import type { ActionItem, ActionOf, BaselineView, BeforeAfter, Culprits, FiveBlocks, Handoff, Jump, Limits, LiveWindow, MetricId, MetricOf, PacedWindow, ProjectMove, Repeat, Report, SessionStatus, TopSession } from '../types';
 
 type Block = NonNullable<Extract<FiveBlocks, { enough: true }>['current']>;
 
@@ -40,7 +40,8 @@ export interface Texts {
   periodPre: string;
   periodPost: string;
   btnRefresh: string;
-  langBtn: string;
+  /** The language's own name, shown in the language picker. */
+  langName: string;
   updated: {
     now: string;
     min: (m: number | string) => string;
@@ -73,6 +74,9 @@ export interface Texts {
   trendFlat: (d: number) => string;
   trendTop: (s: TopSession) => string;
   trendNone: string;
+  spikeLine: (ratio: number) => string;
+  secMovers: string;
+  moverRow: (m: ProjectMove) => string;
   secQuota: string;
   five: {
     title: string;
@@ -254,6 +258,7 @@ export interface Texts {
     alert: (k: number) => string;
     alertBtn: string;
     alertHandoff: string;
+    spikeAlert: (ratio: number) => string;
   };
   calibrate: {
     prompt: string;

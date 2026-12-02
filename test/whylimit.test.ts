@@ -58,7 +58,7 @@ const a = require('../src/analyzer') as typeof import('../src/analyzer');
 const conf = (o: any): Config => o;
 /** Same for the panel: only the fields a case reads. */
 const view = (o: any): ViewModel&{ scope: string } => o;
-const { fiveHourBlocks, metricFor } = require('../src/report') as typeof import('../src/report');
+const { fiveHourBlocks, metricFor, detectSpike, projectMoves } = require('../src/report') as typeof import('../src/report');
 const { estimateQuota, ingestAuto } = require('../src/quota') as typeof import('../src/quota');
 const history = require('../src/history') as typeof import('../src/history');
 const cs = require('../src/claude-state') as typeof import('../src/claude-state');
@@ -156,6 +156,28 @@ test('5-hour blocks: a block starts with the first request and lasts 5 hours', (
   assert.equal(f.enough, true);
   assert.equal(f.current!.start, 20 * HOUR);
   close(f.current!.ofPeak, 25, '1 of a heaviest block of 4');
+});
+
+test('spike: today far above a typical day, and above every recent day', () => {
+  const noon = new Date(2026, 5, 15, 12).getTime();
+  const day = (back: number, cost: number): [number, number] => [noon - back * 24 * HOUR, cost];
+  const base = [day(1, 10), day(2, 12), day(3, 9), day(4, 11), day(5, 10), day(6, 8)];
+  assert.equal(detectSpike([...base, day(0, 15)], noon), null, 'a normal day is no spike');
+  const s = detectSpike([...base, day(0, 40)], noon);
+  assert.ok(s && s.ratio > 3.5 && s.ratio < 4.5, 'about 4x the median');
+  assert.equal(detectSpike([day(1, 10), day(2, 10), day(0, 90)], noon), null, 'fewer than 5 earlier days: too little to judge');
+  assert.equal(detectSpike([...base, day(8, 100), day(9, 100), day(0, 40)], noon), null, 'not above every recent day: busy weeks stay quiet');
+  assert.equal(detectSpike(null, noon), null);
+});
+
+test('project moves: shares and change against the period before; one project shows nothing', () => {
+  assert.deepEqual(projectMoves({ '-Users-me-app': 10 }, {}, 10), []);
+  const m = projectMoves({ '-Users-me-work-app': 60, '-Users-me-notes': 30, '-Users-me-new': 10 }, { '-Users-me-work-app': 30, '-Users-me-notes': 30 }, 100);
+  assert.deepEqual(m.map((x) => x.project), ['work-app', 'me-notes', 'me-new']);
+  close(m[0].pct!, 100, 'doubled');
+  close(m[1].pct!, 0, 'unchanged');
+  assert.equal(m[2].pct, null, 'new project');
+  close(m[0].share, 60, 'share of total');
 });
 
 test('history: stores complete days once, and a range matches a direct analysis', () => {
