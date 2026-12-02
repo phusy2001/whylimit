@@ -1,8 +1,10 @@
 'use strict';
-// Webview HTML (4 tabs) + Markdown export.
+// Webview HTML (4 tabs). Styles and the browser script are real files in ui/; the Markdown export is ui/markdown.js.
 // Single source of truth for the version shown in the panel footer (same as the Extensions view).
-const VERSION = require('./package.json').version;
+const VERSION = require('../package.json').version;
 const { MIN_REQUESTS } = require('./report');
+const { CSS, CLIENT_JS } = require('./ui/assets');
+const { markdown } = require('./ui/markdown');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function bars(map, T, n, label) {
@@ -294,116 +296,8 @@ function html(ctx) {
 
 function page(t, body) {
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><style>
-body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);padding:16px 22px;max-width:920px;line-height:1.45}
-h1{font-size:1.5em;margin:0 0 2px}h2{font-size:1.1em;margin:24px 0 8px;border-bottom:1px solid var(--vscode-panel-border);padding-bottom:4px}
-h3{font-size:.95em;margin:16px 0 4px;color:var(--vscode-descriptionForeground)}
-.muted{color:var(--vscode-descriptionForeground)}.small{font-size:.85em;margin-top:28px}.small2{font-size:.85em}
-.warnText{color:var(--vscode-charts-orange)}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top h1{margin:0}
-.meta{display:flex;align-items:center;gap:6px}
-button.icon{background:transparent;color:var(--vscode-foreground);padding:2px 6px;font-size:1.1em;line-height:1;border-radius:3px}
-button.icon:hover{background:var(--vscode-toolbar-hoverBackground)}
-.controls{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin:10px 0 6px}
-.seg{display:inline-flex;align-items:center;gap:0}.seg .muted{margin-right:6px}.seg .muted.post{margin:0 0 0 6px}
-.seg button{border-radius:0;border:1px solid var(--vscode-panel-border);background:transparent;color:var(--vscode-foreground);padding:3px 10px;line-height:1.3}
-.seg button+button{border-left:0}
-.seg button:first-of-type{border-radius:3px 0 0 3px}.seg button:last-of-type{border-radius:0 3px 3px 0}
-.seg button:not(.on):not(:disabled):hover{background:var(--vscode-toolbar-hoverBackground)}
-.seg button.on{background:color-mix(in srgb,var(--vscode-button-background) 25%,transparent);border-color:var(--vscode-button-background);font-weight:600}
-.seg button+button.on{position:relative;z-index:1;box-shadow:-1px 0 0 var(--vscode-button-background)}
-.seg button.proj{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.summary{margin:4px 0 0}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--vscode-panel-border);margin:14px 0 4px;flex-wrap:wrap}
-.tabs button{background:transparent;color:var(--vscode-descriptionForeground);border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 12px;font-size:1em}
-.tabs button.on{color:var(--vscode-foreground);border-bottom-color:var(--vscode-focusBorder);font-weight:600}
-section{display:none}section.on{display:block}
-.headline{border-left:5px solid var(--vscode-charts-red);background:var(--vscode-textBlockQuote-background);padding:10px 14px;margin:12px 0}
-.headline.ok{border-color:var(--vscode-charts-green)}.headline .big{font-size:1.2em;font-weight:600}.saving{margin:6px 0 0}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
-.card{border:1px solid var(--vscode-panel-border);border-top:3px solid var(--vscode-charts-green);border-radius:4px;padding:8px 12px}
-.card.warn{border-top-color:var(--vscode-charts-yellow)}.card.bad{border-top-color:var(--vscode-charts-red)}
-.cardhead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px}
-.badge{--c:var(--vscode-charts-green);font-size:.8em;padding:1px 8px;border-radius:10px;white-space:nowrap;color:var(--vscode-foreground);background:color-mix(in srgb,var(--c) 22%,transparent);border:1px solid var(--c);font-weight:600}
-.badge.warn{--c:var(--vscode-charts-yellow)}.badge.bad{--c:var(--vscode-charts-red)}
-.analogy{margin-top:6px;font-style:italic;color:var(--vscode-descriptionForeground)}.tech{margin-top:6px;font-size:.78em;color:var(--vscode-descriptionForeground);opacity:.8}
-.tip{background:var(--vscode-textBlockQuote-background);border-left:3px solid var(--vscode-charts-orange);padding:8px 12px;margin:8px 0}
-.btns{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
-.row,.inl{display:flex;align-items:center;gap:8px;margin:3px 0}.inl{display:inline-flex;width:calc(100% - 20px)}
-.lbl{width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar{flex:1;background:color-mix(in srgb,var(--vscode-foreground) 12%,transparent);height:10px;border-radius:3px;overflow:hidden;display:block}.bar.big{height:14px;margin:6px 0 10px}
-.bar i,.mini i{display:block;height:100%;background:var(--vscode-charts-blue)}.bar i.hot{background:var(--vscode-charts-red)}
-.mini{display:inline-block;width:60px;height:8px;background:color-mix(in srgb,var(--vscode-foreground) 12%,transparent);border-radius:2px;overflow:hidden;vertical-align:middle}
-.pct{width:52px;text-align:right}.pct.wide{width:70px}
-.daily{display:flex;gap:4px;padding-top:6px;margin-bottom:2px}.daily.hour{gap:2px}.col.wk{margin-left:10px}
-.col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:.72em;color:var(--vscode-descriptionForeground)}
-.plot{height:110px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--vscode-panel-border)}
-.pv{white-space:nowrap;margin-bottom:2px;color:var(--vscode-foreground)}
-.col i{display:block;width:100%;max-width:40px;background:var(--vscode-charts-blue);border-radius:2px 2px 0 0}
-.col i.peak{background:var(--vscode-charts-orange)}.col i.part{opacity:.45}
-.xl{white-space:nowrap;line-height:1.3;min-height:1.3em}
-.srow{padding:5px 0;border-bottom:1px solid var(--vscode-panel-border)}
-.num{display:inline-block;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;background:var(--vscode-charts-orange);color:#000;font-size:.8em;margin-right:4px}
-table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;text-align:left;border-bottom:1px solid var(--vscode-panel-border)}th{color:var(--vscode-descriptionForeground);font-weight:normal}
-code{font-family:var(--vscode-editor-font-family)}pre{white-space:pre-wrap;background:var(--vscode-textCodeBlock-background);padding:8px;font-size:.85em}
-select,button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:0;padding:4px 10px;border-radius:2px;cursor:pointer;font-family:inherit}
-button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
-button.link{background:transparent;color:var(--vscode-textLink-foreground);padding:0 4px}
-button:disabled{opacity:.5;cursor:default}
-details{margin:6px 0}summary{cursor:pointer}.adv{margin-top:26px;border-top:1px solid var(--vscode-panel-border);padding-top:10px}.adv>summary{font-weight:600}
-svg.tl{width:100%;height:auto;margin:6px 0}.ln{fill:none;stroke:var(--vscode-charts-blue);stroke-width:1.6}
-.g100{stroke:var(--vscode-charts-yellow);stroke-dasharray:4 3}.g150{stroke:var(--vscode-charts-red);stroke-dasharray:4 3}
-.axis{stroke:var(--vscode-panel-border)}.cmp{stroke:var(--vscode-descriptionForeground);stroke-dasharray:2 3;opacity:.6}.cmp.auto{stroke:var(--vscode-charts-red);opacity:.8}
-.ax{fill:var(--vscode-descriptionForeground);font-size:10px}.mk{fill:var(--vscode-charts-orange)}.mkt{fill:#000;font-size:10px;font-weight:600}
-</style></head><body>${body}
-<script>const v=acquireVsCodeApi();const $=(i)=>document.getElementById(i);const post=(m)=>v.postMessage(m);
-const st=v.getState()||{};const save=(p)=>v.setState({...(v.getState()||{}),...p});
-function show(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('on',p.dataset.panel===tab));save({tab});}
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{show(b.dataset.tab);save({y:0});});
-if(document.querySelector('[data-tab]')){show(st.tab||'overview');if(st.y)window.scrollTo(0,st.y);}
-let sy;window.addEventListener('scroll',()=>{clearTimeout(sy);sy=setTimeout(()=>save({y:window.scrollY}),150);});
-document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{if(!b.classList.contains('on'))post({c:'scope',v:b.dataset.scope})});
-document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{if(!b.classList.contains('on'))post({c:'days',v:+b.dataset.days})});
-const upd=$('upd');if(upd){const s=JSON.parse(upd.dataset.s),at=+upd.dataset.at;const tick=()=>{const m=Math.floor((Date.now()-at)/60000);upd.textContent=m<1?s.now:m<60?s.min.replace('#',m):s.hour.replace('#',Math.floor(m/60));};tick();setInterval(tick,30000);}
-if($('r'))$('r').onclick=()=>post({c:'refresh'});
-if($('l'))$('l').onclick=()=>post({c:'lang'});
-if($('cal'))$('cal').onclick=()=>post({c:'calibrate'});
-if($('export'))$('export').onclick=()=>post({c:'export'});
-if($('keepHistory'))$('keepHistory').onclick=()=>post({c:'keepHistory'});
-if($('openSettings'))$('openSettings').onclick=()=>post({c:'openSettings'});
-if($('guardOn'))$('guardOn').onclick=()=>post({c:'guard',v:true});
-if($('guardOff'))$('guardOff').onclick=()=>post({c:'guard',v:false});
-if($('sess'))$('sess').onchange=()=>post({c:'session',v:$('sess').value});
-document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>post({c:'copy',v:b.dataset.copy}));
-document.querySelectorAll('[data-apply]').forEach(b=>b.onclick=()=>post({c:'apply',v:JSON.parse(b.dataset.apply)}));
-document.querySelectorAll('[data-untrack]').forEach(b=>b.onclick=()=>post({c:'untrack',v:b.dataset.untrack}));
-</script></body></html>`;
-}
-
-// ---------------------------------------------------------------- markdown export
-function markdown({ rep, t, days, scopeLabel, showTitles }) {
-  const M = t.md; const L = [];
-  const title = (s, i) => (showTitles ? s.title || '(untitled)' : M.session(i + 1));
-  L.push(M.title(new Date().toLocaleDateString('sv')), '', M.period(days, scopeLabel), '');
-  L.push(`## ${M.verdict}`, '', rep.headline.healthy ? t.headlineGood : t.headlineCause[rep.headline.cause]);
-  if (!rep.headline.healthy && rep.headline.savingPct >= 5) L.push('', t.saving(rep.headline.savingPct));
-  if (rep.trend) L.push('', Math.abs(rep.trend.pct) < 5 ? t.trendFlat(rep.days) : rep.trend.pct > 0 ? t.trendUp(rep.trend.pct, rep.days) : t.trendDown(rep.trend.pct, rep.days));
-  if (rep.quota && rep.quota.week && rep.quota.week.livePct != null) L.push('', t.quotaOn(rep.quota.week));
-  L.push('', `## ${M.health}`, '');
-  for (const m of rep.metrics) L.push(`- **${t.metric[m.id].name}** — ${t.level[m.level]}: ${t.metric[m.id].desc(m.value, m)}`);
-  L.push('', `## ${M.actions}`, '');
-  for (const a of rep.actions) { const d = t.action[a.id](a); L.push(`- **${d.t}** — ${d.b}`); }
-  L.push('', `## ${M.culprits}`, '');
-  for (const d of rep.drivers.slice(0, 6)) L.push(`- ${t.driver(d.id)}: ${d.share.toFixed(1)}%`);
-  const B = rep.culprits.baseline;
-  if (B) { L.push('', `### ${M.baseline} (~${t.k1(B.tokens)})`, ''); for (const g of B.groups) L.push(`- ${(t.group[g.id] || { n: g.id }).n}: ~${t.k1(g.tokens)}`); }
-  if (rep.culprits.commands.length) {
-    L.push('', `### ${M.commands}`, '', `| ${t.thCommand} | ${t.thShare} | ${t.thCalls} | ${t.thAvgOut} | ${t.thLimited} |`, '|---|---|---|---|---|');
-    for (const c of rep.culprits.commands.slice(0, 8)) L.push(`| \`${c.key}\` | ${c.share.toFixed(1)}% | ${c.calls} | ~${t.k1(c.avgTok)} | ${c.limitedPct}% |`);
-  }
-  L.push('', `## ${M.sessions}`, '');
-  rep.topSessions.slice(0, 5).forEach((s, i) => L.push(`- ${title(s, i)} · ${s.date} · ${Math.round(s.share)}% · peak ${s.peakK}k`));
-  L.push('', `_${M.disclaimer}_`, '');
-  return L.join('\n');
+${CSS}</style></head><body>${body}
+<script>${CLIENT_JS}</script></body></html>`;
 }
 
 module.exports = { html, page, markdown };

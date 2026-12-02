@@ -1,14 +1,13 @@
 'use strict';
 // Turns raw analyzer numbers into a language-neutral, human-level report.
 // All user-facing text lives in i18n.js; this file only emits ids + numbers.
-const { DAY } = require('./analyzer');
+const { DAY, RANK } = require('./constants');
 
 // [warn, bad] thresholds, in % (baseline: k tokens)
 const LIMITS = {
   longCtx: [15, 30], baseline: [30, 60], bigModel: [30, 60], subagents: [20, 40], output: [20, 35],
 };
 const level = (v, [warn, bad]) => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
-const RANK = { ok: 0, warn: 1, bad: 2 };
 
 const SNIPPETS = {
   bash: 'When running shell commands that may print a lot, limit the output (e.g. `| head -50`, `| tail -50`, or `| grep`) instead of printing everything.',

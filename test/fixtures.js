@@ -24,6 +24,7 @@ function session(root, project, sid) {
   const w = {
     file,
     /** Assistant reply with the given usage; `tools` = [{ name, input, resultChars }]. */
+    /** @param {number} t @param {{ model?: string, input?: number, read?: number, write?: number, write1h?: number, out?: number, think?: number, tools?: any[], side?: boolean, skill?: string }} [o] */
     reply(t, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill } = {}) {
       const id = `req-${sid}-${++n}`;
       const content = tools.map((x, i) => ({ type: 'tool_use', id: `${id}-t${i}`, name: x.name, input: x.input || {} }));

@@ -6,7 +6,7 @@ const { setup, session, claudeJson, HOUR } = require('./fixtures');
 const home = setup(); // must run before WhyLimit modules are loaded
 const fs = require('fs');
 const path = require('path');
-const test = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const NOW = Date.now();
@@ -53,11 +53,11 @@ session(projects, '-Users-me-other', 's3')
   .reply(twoDaysAgoNoon + 60e3, { read: 30000, write: 2000, out: 500 })
   .save();
 
-const a = require('../analyzer');
-const { fiveHourBlocks, metricFor } = require('../report');
-const { estimateQuota, ingestAuto } = require('../quota');
-const history = require('../history');
-const cs = require('../claude-state');
+const a = require('../src/analyzer');
+const { fiveHourBlocks, metricFor } = require('../src/report');
+const { estimateQuota, ingestAuto } = require('../src/quota');
+const history = require('../src/history');
+const cs = require('../src/claude-state');
 
 const close = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9 * Math.max(1, Math.abs(y)), `${msg}: ${x} vs ${y}`);
 
@@ -91,7 +91,7 @@ test('daily summaries add up to the full analysis', () => {
 test('auto-compaction points: range, and a short tooltip line', () => {
   const pts = a.learnCompactPoints(30);
   assert.deepEqual(pts['claude-small-test'], { at: 120000, min: 120000, max: 120000, n: 1 });
-  const { vi, en } = require('../i18n');
+  const { vi, en } = require('../src/i18n');
   a.setLearnedLimits({ m: { at: 224e3, min: 210e3, max: 306e3, n: 7 } });
   const l = a.limitsFor('m');
   assert.deepEqual([l.fullK, l.minK, l.maxK, l.source], [224, 210, 306, 'default']);
@@ -208,7 +208,7 @@ test('status bar: every session written in the last 10 minutes is listed', () =>
 });
 
 test('first run: a folder never used with Claude Code shows all projects; summaries are built at once; welcome counts', () => {
-  const engine = require('../engine');
+  const engine = require('../src/engine');
   const daily = path.join(home, '.claude', 'whylimit', 'daily.json');
   fs.rmSync(daily, { force: true });
   const fresh = { workspace: '/Users/me/brand-new', projectName: 'brand-new', scope: 'workspace', days: 7, extraDirs: [], warnK: 0, alertK: 0 };
@@ -222,19 +222,19 @@ test('first run: a folder never used with Claude Code shows all projects; summar
   assert.deepEqual([own.fellBack, own.scope], [false, 'workspace']);
   const w = engine.welcome({ extraDirs: [] });
   assert.ok(w.sessions >= 3 && w.days >= 1);
-  const { vi, en } = require('../i18n');
+  const { vi, en } = require('../src/i18n');
   assert.match(en.welcome(w), new RegExp(`found ${w.sessions} Claude Code sessions`));
   assert.match(vi.fellBack('brand-new'), /brand-new chưa có phiên Claude Code nào/);
 });
 
 test('first run: no history page, and the quota note for signed-out (API key) users', () => {
-  const { html } = require('../render');
-  const { en, vi } = require('../i18n');
+  const { html } = require('../src/render');
+  const { en, vi } = require('../src/i18n');
   const page = html({ rep: { empty: true, hasHistory: false }, t: en, scope: 'all', days: 7, projectName: 'x' });
   assert.match(page, /No Claude Code history on this computer yet/);
   assert.match(page, /id="openSettings"/);
   assert.match(html({ rep: { empty: true, hasHistory: true }, t: vi, scope: 'all', days: 7, projectName: 'x' }), /Chưa có dữ liệu trong khoảng thời gian này/);
-  const cs = require('../claude-state');
+  const cs = require('../src/claude-state');
   assert.equal(cs.readClaudeState().signedIn, false, 'the test ~/.claude.json has no account record');
   assert.match(en.quotaApiKey, /no 5-hour or weekly limit/);
 });
@@ -250,7 +250,7 @@ test('chunked reading: lines across 1 MB chunks, multi-byte characters on the bo
 });
 
 test('engine status: levels use each session\'s own model thresholds', () => {
-  const engine = require('../engine');
+  const engine = require('../src/engine');
   const res = engine.status({ workspace: '/Users/me/work/app', projectName: 'app', scope: 'workspace', extraDirs: [], warnK: 0, alertK: 0 }, { calib: [] });
   const s4 = res.sessions.find((x) => x.sid === 's4'); // small model (learned 60k/90k), 50k → ok
   const s5 = res.sessions.find((x) => x.sid === 's5'); // sonnet (defaults 100k/150k), 120k → warn
@@ -259,8 +259,8 @@ test('engine status: levels use each session\'s own model thresholds', () => {
 });
 
 test('done detection: exact marker, wording fallback, and MCP turned off in Claude Code', () => {
-  const engine = require('../engine');
-  const { RULE_MARKER } = require('../report');
+  const engine = require('../src/engine');
+  const { RULE_MARKER } = require('../src/report');
   const ws = path.join(home, 'ws');
   fs.mkdirSync(ws, { recursive: true });
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
@@ -274,7 +274,7 @@ test('done detection: exact marker, wording fallback, and MCP turned off in Clau
 });
 
 test('before/after: no verdict with too few replies on either side', () => {
-  const { beforeAfter, MIN_REQUESTS } = require('../report');
+  const { beforeAfter, MIN_REQUESTS } = require('../src/report');
   const mk = (n, long) => ({ requests: n, total: 100, cacheReadByCtx: { long }, drivers: {}, baseline: { sum: 0, n: 0 }, model: {}, routine: {} });
   assert.equal(beforeAfter({ id: 'compact' }, mk(MIN_REQUESTS - 1, 50), mk(100, 10)).verdict, 'insufficient');
   const ok = beforeAfter({ id: 'compact' }, mk(100, 50), mk(100, 10));
@@ -282,7 +282,7 @@ test('before/after: no verdict with too few replies on either side', () => {
 });
 
 test('format check: warns when replies lack usage fields', () => {
-  const engine = require('../engine');
+  const engine = require('../src/engine');
   assert.deepEqual(engine.formatIssues({ format: { assistant: 100, usable: 100 } }), []);
   assert.ok(engine.formatIssues({ format: { assistant: 100, usable: 10 } }).includes('transcripts'));
 });

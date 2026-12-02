@@ -5,14 +5,15 @@ const vscode = require('vscode');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
 const { ROUTINE_SKILLS } = require('./analyzer');
 const { prune } = require('./quota');
 const { readClaudeState } = require('./claude-state');
 const { html, page, markdown } = require('./render');
+const { DAY, RANK } = require('./constants');
+const { expandHome } = require('./paths');
+const { readSettings, writeSettings, guardInstalled, guardCount, withGuard, findNode } = require('./settings');
 const i18n = require('./i18n');
 
-const DAY = 864e5;
 let panel;
 let status;
 let lastLevel = 'idle';
@@ -20,15 +21,12 @@ let selectedSession = null;
 let ctxRef;
 let lastHtml = ''; // for tests
 
-const SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
-const GUARD_LOG = path.join(os.homedir(), '.claude', 'whylimit', 'guard.log');
 const GUARD_SCRIPT = path.join(__dirname, 'hooks', 'bash-guard.js');
 
 const cfg = () => vscode.workspace.getConfiguration('whylimit');
 const T = () => i18n.get(cfg().get('language', 'en'));
 const wsFolder = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 const projectName = () => (wsFolder() ? path.basename(wsFolder()) : '');
-const expandHome = (p) => (p && p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
 
 /** Everything engine.js needs from the settings. */
 const conf = () => ({
@@ -90,44 +88,7 @@ function engine(fn, ...args) {
   });
 }
 
-// ------------------------------------------------------------------ settings.json helpers
-function readSettings() {
-  if (!fs.existsSync(SETTINGS)) return {};
-  return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'));
-}
-function writeSettings(s) {
-  if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, `${SETTINGS}.bak-whylimit-${Date.now()}`);
-  fs.mkdirSync(path.dirname(SETTINGS), { recursive: true });
-  fs.writeFileSync(SETTINGS, JSON.stringify(s, null, 2) + '\n');
-}
-
-// ------------------------------------------------------------------ reminder hook
-const isGuard = (h) => h && typeof h.command === 'string' && h.command.includes('bash-guard.js') && h.command.includes('whylimit');
-function guardInstalled() {
-  try {
-    const s = readSettings();
-    return ((s.hooks && s.hooks.PostToolUse) || []).some((m) => (m.hooks || []).some(isGuard));
-  } catch { return false; }
-}
-function guardCount() {
-  try {
-    const since = Date.now() - 7 * DAY;
-    return fs.readFileSync(GUARD_LOG, 'utf8').split('\n').filter((l) => { try { return JSON.parse(l).t >= since; } catch { return false; } }).length;
-  } catch { return 0; }
-}
-/**
- * Absolute path of the `node` that Claude Code's hooks would find, looked up through the user's
- * login shell (VS Code started from the Dock has a shorter PATH). null when there is none.
- */
-function findNode() {
-  return new Promise((resolve) => {
-    const [cmd, args] = process.platform === 'win32' ? ['where', ['node']] : [process.env.SHELL || '/bin/sh', ['-lc', 'command -v node']];
-    execFile(cmd, args, { timeout: 8000 }, (err, out) => {
-      const p = err ? '' : String(out).split(/\r?\n/).map((x) => x.trim()).find(Boolean);
-      resolve(p || null);
-    });
-  });
-}
+// ------------------------------------------------------------------ reminder hook (settings.js has the file logic)
 async function setGuard(on) {
   const t = T();
   let s;
@@ -139,12 +100,7 @@ async function setGuard(on) {
     const ok = await vscode.window.showWarningMessage(t.guardConfirm, { modal: true }, t.guardConfirmBtn);
     if (ok !== t.guardConfirmBtn) return;
   }
-  s.hooks = s.hooks || {};
-  const list = (s.hooks.PostToolUse || []).map((m) => ({ ...m, hooks: (m.hooks || []).filter((h) => !isGuard(h)) })).filter((m) => m.hooks.length);
-  // The absolute node path keeps the hook working whatever PATH Claude Code runs it with.
-  if (on) list.push({ matcher: 'Bash', hooks: [{ type: 'command', command: `"${node}" "${GUARD_SCRIPT}"` }] });
-  if (list.length) s.hooks.PostToolUse = list; else delete s.hooks.PostToolUse;
-  if (!Object.keys(s.hooks).length) delete s.hooks;
+  withGuard(s, on, node, GUARD_SCRIPT);
   writeSettings(s);
   vscode.window.showInformationMessage(on ? t.guardInstalled : t.guardRemoved);
   render();
@@ -217,7 +173,7 @@ function openPanel() {
     switch (m.c) {
       case 'days': await c.update('days', m.v, G); break;
       case 'scope': await c.update('scope', m.v === 'all' ? 'all' : 'workspace', G); break;
-      case 'lang': await c.update('language', c.get('language', 'en') === 'vi' ? 'en' : 'vi', G); break;
+      case 'lang': await c.update('language', c.get('language') === 'vi' ? 'en' : 'vi', G); break;
       case 'session': selectedSession = m.v; break;
       case 'copy': await vscode.env.clipboard.writeText(String(m.v)); vscode.window.showInformationMessage(T().copied); return;
       case 'calibrate': return calibrate();
@@ -284,7 +240,6 @@ async function copyHandoff() {
 }
 
 // ------------------------------------------------------------------ status bar
-const RANK = { ok: 0, warn: 1, bad: 2 };
 let statusRun = null;
 /** One update at a time: a call during a running update waits for that one instead of queuing another. */
 function updateStatus() {

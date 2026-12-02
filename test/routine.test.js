@@ -4,7 +4,7 @@ const { setup, session, claudeJson, HOUR } = require('./fixtures');
 
 const home = setup(); // must run before WhyLimit modules are loaded
 const path = require('path');
-const test = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const NOW = Date.now();
@@ -27,7 +27,7 @@ const sk = session(projects, P, 'skilled');
 for (let i = 0; i < 12; i++) sk.reply(t0 + 5000e3 + i * 60e3, { ...opus, read: 20000 + i * 20000, write: 20000, skill: 'commit' });
 sk.save();
 
-const a = require('../analyzer');
+const a = require('../src/analyzer');
 
 test('routine: skills decide when attributed, session shape otherwise', () => {
   const R = a.analyze({ days: 7 });
@@ -47,7 +47,7 @@ test('expensive vs. lighter model: decided by the price table, named from the da
   assert.deepEqual(R.tier.big, ['Opus']);
   assert.ok(R.bigCost > 0 && R.bigCost === R.total, 'every request in this fixture ran on the pricier model');
   assert.ok(R.tier.ratio > 1.3 && R.tier.ratio < 2, `measured price ratio, got ${R.tier.ratio}`);
-  const I = require('../i18n'); const { buildReport } = require('../report');
+  const I = require('../src/i18n'); const { buildReport } = require('../src/report');
   const rep = buildReport(R, null, {});
   assert.match(I.vi.metric.bigModel.desc(50, rep.metrics.find((m) => m.id === 'bigModel')), /Opus, đắt hơn Sonnet khoảng 1,\d lần/);
   assert.match(I.en.action.model({ share: 50, ref: 'Sonnet' }).b, /switch to Sonnet/);

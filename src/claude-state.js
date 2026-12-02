@@ -6,11 +6,8 @@
 //  - ~/.claude/settings.json cleanupPeriodDays : how long transcripts are kept (Claude Code default: 30)
 // Results are cached by file modification time. Account identifiers are never kept.
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
 
-const CLAUDE_JSON = path.join(os.homedir(), '.claude.json');
-const SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
+const { CLAUDE_JSON, SETTINGS } = require('./paths');
 const DEFAULT_RETENTION_DAYS = 30;
 
 let cache = { mtimeMs: -1, value: null };

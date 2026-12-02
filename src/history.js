@@ -7,11 +7,10 @@
 // `lite` holds exactly the fields report.metricFor reads (see analyzer liteNew), a few hundred bytes per project-day.
 // Only complete days (before today) are stored; a stored day is never recomputed.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
-const FILE = path.join(os.homedir(), '.claude', 'whylimit', 'daily.json');
-const DAY = 864e5;
+const FILE = require('./paths').HISTORY_FILE;
+const { DAY } = require('./constants');
 const dayKey = (t) => new Date(t).toLocaleDateString('sv');
 const midnightOf = (t) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
 

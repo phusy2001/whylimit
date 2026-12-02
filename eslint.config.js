@@ -1,11 +1,11 @@
 'use strict';
 // ESLint for WhyLimit: plain CommonJS on Node (extension host, worker, hook) and node:test.
-// The panel's browser script lives inside template strings in render.js and is not linted.
+// src/ui/client.js is the panel's browser script (the webview), linted with browser globals.
 const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
-  { ignores: ['node_modules/**', 'build/**', '.vscode-test/**'] },
+  { ignores: ['node_modules/**', 'build/**', 'dist/**', '.vscode-test/**'] },
   js.configs.recommended,
   {
     files: ['**/*.js'],
@@ -17,5 +17,9 @@ module.exports = [
       'no-var': 'error',
       'prefer-const': ['error', { destructuring: 'all' }],
     },
+  },
+  {
+    files: ['src/ui/client.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, acquireVsCodeApi: 'readonly' } },
   },
 ];

@@ -1,11 +1,8 @@
-# Not shipped in the .vsix: tests, CI, local caches and build output
-test/**
-scripts/**
-.github/**
-.vscode-test/**
-node_modules/**
-eslint.config.js
-package-lock.json
-*.vsix
-build/**
-**/*.tmp
+# The .vsix ships only the bundle in dist/ (plus README, LICENSE, CHANGELOG and package.json).
+# Sources, tests, build scripts and local caches stay out.
+**
+!dist/**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE

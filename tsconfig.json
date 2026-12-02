@@ -1,0 +1,20 @@
+{
+  // Type-checks the plain JavaScript (JSDoc + inference). Emits nothing: esbuild does the bundling.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true
+  },
+  "include": ["src/**/*.js", "scripts/**/*.js", "test/**/*.js"],
+  "exclude": ["node_modules", "dist", "build", "src/ui/client.js", "eslint.config.js"]
+}

@@ -32,6 +32,7 @@ const args = [
   '--extensions-dir=' + path.join(tmp, 'extensions'),
   '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--new-window',
 ];
+/** @type {NodeJS.ProcessEnv} */
 const env = { ...process.env, WHYLIMIT_IT_RESULT: result };
 delete env.ELECTRON_RUN_AS_NODE;
 const child = spawn(exe, args, { env, stdio: 'inherit' });

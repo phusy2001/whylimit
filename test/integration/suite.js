@@ -12,6 +12,7 @@ async function run() {
   };
   const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
 
+  /** @type {any} */
   let api = null;
   await check('extension activates', async () => {
     const ext = vscode.extensions.getExtension('local.whylimit');

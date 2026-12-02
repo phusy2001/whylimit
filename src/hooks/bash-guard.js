@@ -5,8 +5,7 @@
 // suggesting to limit output next time. It never blocks or modifies the command.
 // Limit: WHYLIMIT_BASH_LIMIT (characters, default 20000 ≈ 6k tokens).
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const { WHYLIMIT_DIR, GUARD_LOG } = require('../paths');
 
 let raw = '';
 process.stdin.setEncoding('utf8');
@@ -22,9 +21,8 @@ process.stdin.on('end', () => {
     const k = Math.round(text.length / 3.5 / 1000);
     const cmd = String((input.tool_input && input.tool_input.command) || '').slice(0, 200);
     try {
-      const dir = path.join(os.homedir(), '.claude', 'whylimit');
-      fs.mkdirSync(dir, { recursive: true });
-      fs.appendFileSync(path.join(dir, 'guard.log'), JSON.stringify({ t: Date.now(), session: input.session_id, chars: text.length, cmd }) + '\n');
+      fs.mkdirSync(WHYLIMIT_DIR, { recursive: true });
+      fs.appendFileSync(GUARD_LOG, JSON.stringify({ t: Date.now(), session: input.session_id, chars: text.length, cmd }) + '\n');
     } catch { /* logging is best-effort */ }
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {

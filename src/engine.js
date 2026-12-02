@@ -6,7 +6,6 @@
 //
 // conf = { workspace, projectName, scope: 'workspace' | 'all', days, extraDirs, warnK, alertK, routineSkills }
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const A = require('./analyzer');
 const { buildReport, beforeAfter, fiveHourBlocks, RULE_MARKER } = require('./report');
@@ -14,10 +13,13 @@ const { estimateQuota, ingestAuto } = require('./quota');
 const { readClaudeState, retention } = require('./claude-state');
 const history = require('./history');
 
-const DAY = A.DAY;
+const { DAY } = require('./constants');
+const P = require('./paths');
 const LEARN_EVERY_MS = 30 * 60e3;
-const ACTIVE_MS = 10 * 60e3;   // a session written in the last 10 minutes counts as running
-const IDLE_MS = 10 * 60e3;     // nothing written for 10 minutes: the status bar goes idle
+// One window for both: a session written within it counts as running, and once nothing has been
+// written for this long the status bar goes idle. They must not drift apart.
+const ACTIVE_MS = 10 * 60e3;
+const IDLE_MS = ACTIVE_MS;
 
 const projectFilter = (c) => (c.scope === 'workspace' && c.workspace ? c.workspace.replace(/[^a-zA-Z0-9]/g, '-') : '');
 /**
@@ -77,7 +79,7 @@ const sameServer = (a, b) => { const x = normName(a), y = normName(b); return !!
 
 function claudeMdTexts(c) {
   const ws = c.workspace;
-  const files = [path.join(os.homedir(), '.claude', 'CLAUDE.md'), ws && path.join(ws, 'CLAUDE.md'), ws && path.join(ws, '.claude', 'CLAUDE.md')].filter(Boolean);
+  const files = [P.CLAUDE_MD, ws && path.join(ws, 'CLAUDE.md'), ws && path.join(ws, '.claude', 'CLAUDE.md')].filter(Boolean);
   return files.map((f) => { try { return { text: fs.readFileSync(f, 'utf8'), mtime: fs.statSync(f).mtimeMs }; } catch { return null; } }).filter(Boolean);
 }
 
@@ -117,6 +119,7 @@ function evaluateApplied(c, list) {
   return list.map((x) => {
     const daysSince = (Date.now() - x.at) / DAY;
     if (daysSince < 1) return { ...x, pending: true };
+    /** @type {{ total: number, requests: number, [k: string]: any }} */
     let before = A.analyze({ days: 7, offsetDays: daysSince, projectFilter: pf, routineSkills: c.routineSkills });
     if (!before.total) {
       stored ||= history.load();
@@ -137,7 +140,7 @@ function formatIssues(R) {
   const f = R.format || {};
   if (f.assistant >= 20 && f.usable / f.assistant < 0.5) out.push('transcripts');
   try {
-    if (fs.existsSync(path.join(os.homedir(), '.claude.json')) && !readClaudeState().known) out.push('claudeJson');
+    if (fs.existsSync(P.CLAUDE_JSON) && !readClaudeState().known) out.push('claudeJson');
   } catch { /* ignore */ }
   return out;
 }

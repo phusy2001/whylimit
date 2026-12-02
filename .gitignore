@@ -4,3 +4,4 @@ build/
 *.vsix
 *.tmp
 .DS_Store
+dist/

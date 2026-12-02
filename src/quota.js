@@ -10,9 +10,7 @@
 // Each point with a known % turns into a budget estimate: cost inside that limit's window up to t,
 // divided by the %. Several points give a median budget and a spread (how much they disagree).
 // The current % is the latest real % plus usage since then, or usage in the window / budget.
-const HOUR = 3600e3;
-const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
+const { HOUR, DAY, WEEK } = require('./constants');
 const FIVE = 5 * HOUR;
 const MIN_PCT = 5;      // points below this % are too noisy to estimate a budget from
 const MAX_POINTS = 8;   // most recent points used for the budget
@@ -60,6 +58,7 @@ function budgetFrom(points, idx, windowOf) {
  * }
  * livePct = best estimate of the % used right now. `estimated` = livePct includes usage after the last real figure.
  */
+/** @param {{ times: any, calib?: any[], now?: number, midnight?: any }} o */
 function estimateQuota({ times, calib = [], now = Date.now(), midnight }) {
   const idx = costIndex(times);
   const pts = [...calib].sort((a, b) => a.t - b.t);
