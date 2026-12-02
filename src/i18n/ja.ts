@@ -4,6 +4,7 @@ import { common } from './common';
 import { pc, models, n0, kRange, k1, short, JA_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
 import type { FormatInfo } from '../types';
+const list = (m: string[]) => models(m, (n) => ` ほか${n}件`);
 const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? `（差が大きい順: ${x.worst.join('、')}）` : '');
 export const ja: Texts = {
   ...common, lang: 'ja',
@@ -136,15 +137,15 @@ export const ja: Texts = {
   guardConfirmBtn: '有効にする', guardInstalled: 'リマインダーフックを有効にしました。新しい Claude Code セッションから反映されます。', guardRemoved: 'リマインダーフックを無効にしました。',
   guardBadSettings: '~/.claude/settings.json を解析できませんでした。何も変更していません。',
   guardNoNode: '"node" コマンドが見つからないため、リマインダーフックを実行できませんでした。Node.js（nodejs.org）をインストールしてから、もう一度有効にしてください。何も変更していません。',
-  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
+  // Messages take the quoted facts (FormatInfo); `formatDiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
     transcripts: () => 'Claude Code がトランスクリプトの形式を変更したようです。最近の返信の大半に、WhyLimit が必要とする使用量フィールドがありません。WhyLimit が更新されるまで、以下の数値は正しくない可能性があります。',
     claudeJson: () => 'Claude Code が ~/.claude.json を変更したようです。WhyLimit が読み取る価格表、上限の数値、プロジェクト一覧が見つかりません。WhyLimit は固定の価格を使い、履歴から上限を推定しています。',
     priceTable: () => '~/.claude.json の価格表が見つからないか空のため、コストは固定の価格（または Claude Code 自身の合計から割り出した価格）で計算されており、ずれている可能性があります。',
-    priceFallback: (x) => `${models(x.models)} が Claude Code の価格表にないため、コストの ${pc(x.fallbackShare)}% は固定の代替価格で計算されています。この分は推定値です。`,
+    priceFallback: (x) => `${list(x.models)} が Claude Code の価格表にないため、コストの ${pc(x.fallbackShare)}% は固定の代替価格で計算されています。この分は推定値です。`,
     reconcileTokens: (x) => `WhyLimit が数えたトークン数が Claude Code 自身の合計と ${pc(x.tokenGap)}% 異なります${worst(x)}。トランスクリプトの形式が変わった可能性があり、以下の数値は正しくない可能性があります。`,
-    reconcileCost: (x) => `トークン数は Claude Code 自身の合計と一致していますが、コストが ${pc(x.costGap)}% 異なります${worst(x)}。価格が変わった可能性があります。${x.fastShare > 0 ? ` 返信の ${pc(x.fastShare)}% は標準速度ではなく（例：高速モード）、価格が異なる場合があります。` : ''}`,
-    unknownCost: (x) => `Claude Code 自身も ${x.unknownCostModels.length ? models(x.unknownCostModels) : '使用したモデル'} の価格を把握していないため、そのモデルのコストは推定値です。`,
+    reconcileCost: (x) => `トークン数は Claude Code 自身の合計に近いものの、コストが ${pc(x.costGap)}% 異なります${worst(x)}。価格が変わった可能性があります。${x.fastShare > 0 ? ` 返信の ${pc(x.fastShare)}% は標準速度ではなく（例：高速モード）、価格が異なる場合があります。` : ''}`,
+    unknownCost: (x) => `Claude Code 自身も ${x.unknownCostModels.length ? list(x.unknownCostModels) : '使用したモデル'} の価格を把握していないため、${x.unknownCostModels.length > 1 ? 'それらのモデル' : 'そのモデル'}のコストは推定値です。`,
   },
   formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `未知の usage フィールド: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `（${a.join('、')}）` : ''; },
   secRepeats: '繰り返された作業',

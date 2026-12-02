@@ -4,6 +4,7 @@ import { common } from './common';
 import { pc, models, n0, kRange, k1, short, EN_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
 import type { FormatInfo } from '../types';
+const list = (m: string[]) => models(m, (n) => ` and ${n} more`);
 const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? ` (largest: ${x.worst.join(', ')})` : '');
 export const en: Texts = {
   ...common, lang: 'en',
@@ -136,15 +137,15 @@ export const en: Texts = {
   guardConfirmBtn: 'Enable', guardInstalled: 'Reminder hook enabled. Takes effect in new Claude Code sessions.', guardRemoved: 'Reminder hook disabled.',
   guardBadSettings: 'Could not parse ~/.claude/settings.json. Nothing was changed.',
   guardNoNode: 'The "node" command was not found, so the reminder hook could not run. Install Node.js (nodejs.org) and enable it again. Nothing was changed.',
-  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
+  // Messages take the quoted facts (FormatInfo); `formatDiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
     transcripts: () => 'Claude Code seems to have changed its transcript format: most recent replies lack the usage fields WhyLimit needs. The numbers below may be wrong until WhyLimit is updated.',
     claudeJson: () => 'Claude Code seems to have changed ~/.claude.json: the price table, limit figures and project list WhyLimit reads are gone. WhyLimit is using fixed prices and estimating limits from history.',
     priceTable: () => 'The price table in ~/.claude.json is missing or empty, so costs use fixed prices (or prices implied by Claude Code\'s own totals) and may be off.',
-    priceFallback: (x) => `${pc(x.fallbackShare)}% of the cost is priced with fixed fallback prices because ${models(x.models)} is not in Claude Code's price table. Those costs are estimates.`,
+    priceFallback: (x) => `${pc(x.fallbackShare)}% of the cost is priced with fixed fallback prices because ${list(x.models)} ${x.models.length > 1 ? 'are' : 'is'} not in Claude Code's price table. Those costs are estimates.`,
     reconcileTokens: (x) => `WhyLimit's token counts differ from Claude Code's own totals by ${pc(x.tokenGap)}%${worst(x)}. The transcript format may have changed, so the numbers below may be wrong.`,
-    reconcileCost: (x) => `Token counts match Claude Code's own totals, but the cost differs by ${pc(x.costGap)}%${worst(x)}. Prices may have changed.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% of replies did not run in standard speed (e.g. fast mode), which may be priced differently.` : ''}`,
-    unknownCost: (x) => `Claude Code itself has no price for ${x.unknownCostModels.length ? models(x.unknownCostModels) : 'a model you used'}, so the cost of that model is an estimate.`,
+    reconcileCost: (x) => `Token counts are close to Claude Code's own totals, but the cost differs by ${pc(x.costGap)}%${worst(x)}. Prices may have changed.${x.fastShare > 0 ? ` ${pc(x.fastShare)}% of replies did not run in standard speed (e.g. fast mode), which may be priced differently.` : ''}`,
+    unknownCost: (x) => `Claude Code itself has no price for ${x.unknownCostModels.length ? list(x.unknownCostModels) : 'a model you used'}, so the cost of ${x.unknownCostModels.length > 1 ? 'those models' : 'that model'} is an estimate.`,
   },
   formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `unknown usage fields: ${x.keys.map(([k, n]) => `${k} ×${n}`).join(', ')}`].filter(Boolean); return a.length ? `(${a.join('; ')})` : ''; },
   secRepeats: 'Repeated work',

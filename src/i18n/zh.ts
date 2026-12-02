@@ -4,6 +4,7 @@ import { common } from './common';
 import { pc, models, n0, kRange, k1, short, ZH_WD, wdhm, hm, exSkills, reviewHint, nm, left } from './helpers';
 import type { Texts } from './texts';
 import type { FormatInfo } from '../types';
+const list = (m: string[]) => models(m, (n) => `等另外${n}个`);
 const worst: (x: FormatInfo) => string = (x) => (x.worst.length ? `（差距最大：${x.worst.join('、')}）` : '');
 export const zh: Texts = {
   ...common, lang: 'zh-CN',
@@ -136,15 +137,15 @@ export const zh: Texts = {
   guardConfirmBtn: '启用', guardInstalled: '提醒 hook 已启用。在新的 Claude Code 会话中生效。', guardRemoved: '提醒 hook 已停用。',
   guardBadSettings: '无法解析 ~/.claude/settings.json。未做任何更改。',
   guardNoNode: '找不到“node”命令，提醒 hook 无法运行。请安装 Node.js（nodejs.org）后再次启用。未做任何更改。',
-  // Messages take the quoted facts (FormatInfo); `fdiag` closes each one with the Claude Code version and any unknown usage fields.
+  // Messages take the quoted facts (FormatInfo); `formatDiag` closes each one with the Claude Code version and any unknown usage fields.
   formatIssue: {
     transcripts: () => 'Claude Code 似乎更改了 transcript 格式：最近的大多数回复缺少 WhyLimit 所需的 usage 字段。在 WhyLimit 更新之前，下方的数字可能不准确。',
     claudeJson: () => 'Claude Code 似乎更改了 ~/.claude.json：WhyLimit 读取的价格表、上限数据和项目列表都不见了。WhyLimit 正在使用固定价格，并根据历史记录估算上限。',
     priceTable: () => '~/.claude.json 中的价格表缺失或为空，因此费用按固定价格（或根据 Claude Code 自身总额推算的价格）计算，可能存在偏差。',
-    priceFallback: (x) => `由于 ${models(x.models)} 不在 Claude Code 的价格表中，${pc(x.fallbackShare)}% 的费用按固定的备用价格计算。这部分费用只是估算。`,
+    priceFallback: (x) => `由于 ${list(x.models)} 不在 Claude Code 的价格表中，${pc(x.fallbackShare)}% 的费用按固定的备用价格计算。这部分费用只是估算。`,
     reconcileTokens: (x) => `WhyLimit 统计的 token 数与 Claude Code 自身的总数相差 ${pc(x.tokenGap)}%${worst(x)}。transcript 格式可能已更改，下方的数字可能不准确。`,
-    reconcileCost: (x) => `token 数与 Claude Code 自身的总数一致，但费用相差 ${pc(x.costGap)}%${worst(x)}。价格可能已更改。${x.fastShare > 0 ? ` 有 ${pc(x.fastShare)}% 的回复不是标准速度（例如快速模式），其定价可能不同。` : ''}`,
-    unknownCost: (x) => `Claude Code 自身也不知道${x.unknownCostModels.length ? ` ${models(x.unknownCostModels)} ` : '你所用模型'}的价格，因此该模型的费用只是估算。`,
+    reconcileCost: (x) => `token 数与 Claude Code 自身的总数接近，但费用相差 ${pc(x.costGap)}%${worst(x)}。价格可能已更改。${x.fastShare > 0 ? ` 有 ${pc(x.fastShare)}% 的回复不是标准速度（例如快速模式），其定价可能不同。` : ''}`,
+    unknownCost: (x) => `Claude Code 自身也不知道${x.unknownCostModels.length ? ` ${list(x.unknownCostModels)} ` : '你所用模型'}的价格，因此${x.unknownCostModels.length > 1 ? '这些模型' : '该模型'}的费用只是估算。`,
   },
   formatDiag: (x) => { const a = [x.version && `Claude Code ${x.version}`, x.keys.length && `未知的 usage 字段：${x.keys.map(([k, n]) => `${k} ×${n}`).join('、')}`].filter(Boolean); return a.length ? `（${a.join('；')}）` : ''; },
   secRepeats: '重复的工作',

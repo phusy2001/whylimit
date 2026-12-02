@@ -92,6 +92,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
   const fmt = { assistant: 0, usable: 0, version: '', keys: {} as Record<string, number>, fast: 0 };
   const states: Map<string, CostState> = new Map();
   let dropped = 0;
+  const replied = new Set<string>(); // sessions with a main-thread reply after their latest cost-state: still running
   const minT = Date.now() - MAX_DAYS * DAY;
   const onLine = (line: string) => {
     if (!line) return;
@@ -105,7 +106,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
       } catch { /* ignore */ }
       return;
     }
-    if (is('costState')) { try { const st = toCostState(JSON.parse(line)); if (st) keepLast(states, st); } catch { /* ignore */ } return; }
+    if (is('costState')) { try { const st = toCostState(JSON.parse(line)); if (st) { keepLast(states, st); replied.delete(st.session); } } catch { /* ignore */ } return; }
     if (is('title')) { try { title = JSON.parse(line).aiTitle || title; } catch { /* ignore */ } return; }
     if (!firstAssistantSeen) {
       if (!shape && is('shape')) { try { shape = JSON.parse(line).shape; } catch { /* ignore */ } return; }
@@ -117,6 +118,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
     if (is('assistant')) {
       let d; try { d = JSON.parse(line); } catch { return; }
       if (d.type === 'assistant') fmt.assistant++;
+      if (d.type === 'assistant' && !d.isSidechain && typeof d.sessionId === 'string') replied.add(d.sessionId);
       if (d.type !== 'assistant' || !d.timestamp || !d.message) return;
       const mu = d.message.usage;
       if (mu && typeof mu.output_tokens === 'number') fmt.usable++;
@@ -159,6 +161,7 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
     }
   };
   try { forEachLine(file, onLine); } catch { return { mtimeMs, reqs: [], results, title, prompts, branch, cwd, baseline: null, compacts, fmt: { assistant: 0, usable: 0, version: '', keys: {}, fast: 0 }, dropped: 0, costStates: [] }; }
+  for (const st of states.values()) if (replied.has(st.session)) st.running = true;
   const val = {
     mtimeMs, title, branch, cwd, prompts: prompts.slice(-8), results, compacts, fmt, dropped, costStates: [...states.values()],
     reqs: [...reqs.values()].filter((r): r is Req => !!r.usage).sort((a, b) => a.t - b.t),
@@ -168,4 +171,4 @@ function loadFile(file: string, mtimeMs: number): TranscriptFile {
   return val;
 }
 
-export { forEachLine, loadFile, lineIs };
+export { forEachLine, loadFile, lineIs, MAX_DAYS };

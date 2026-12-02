@@ -44,6 +44,12 @@ function priceOf(model: string | null | undefined): ModelPrice {
 
 /** Tokens of one model in a cost-state weighted by the fallback's ratios, in $ at scale 1 (price-independent "size"). */
 const weigh = (t: TokenSplit) => (t.in * FALLBACK.in + t.out * FALLBACK.out + t.cr * FALLBACK.cr + t.cw5 * FALLBACK.cw5 + t.cw1h * FALLBACK.cw1h) / 1e6;
+/** What Claude Code charges for one web search; its costUSD includes that fee, which has nothing to do with tokens. */
+const WEB_SEARCH_USD = 0.01;
+/** The cost of a cost-state model row without the web-search fee: the part its tokens explain. */
+const tokenCost = (u: { cost: number; web?: number }) => Math.max(0, u.cost - (u.web || 0) * WEB_SEARCH_USD);
+/** The same tokens with every cache write counted as 5-minute (what a cost-state row without the split can be compared with). */
+const collapse = (t: TokenSplit): TokenSplit => ({ ...t, cw5: t.cw5 + t.cw1h, cw1h: 0 });
 /** One reply's tokens split the way a price is. */
 const splitOf = (u: Usage): TokenSplit => {
   const cwAll = u.cache_creation_input_tokens || 0;
@@ -57,13 +63,17 @@ const splitOf = (u: Usage): TokenSplit => {
  * and the median ignores order, so a cost never depends on which transcript was read first.
  */
 function setDerived(states: CostState[]) {
-  const samples: Record<string, number[]> = {};
+  // A row without the 5-minute/1-hour split puts every cache write at the 5-minute price, so it over-states the scale
+  // when some were 1-hour: such rows are used only for a model that has no row with the split.
+  const split: Record<string, number[]> = {}, flat: Record<string, number[]> = {};
   for (const st of states) {
     for (const [model, u] of Object.entries(st.models)) {
-      const w = weigh(u);
-      if (u.cost > 0 && w > 0) (samples[model.toLowerCase()] ||= []).push(u.cost / w);
+      const w = weigh(u), c = tokenCost(u);
+      if (c > 0 && w > 0) ((u.noSplit ? flat : split)[model.toLowerCase()] ||= []).push(c / w);
     }
   }
+  const samples: Record<string, number[]> = {};
+  for (const m of new Set([...Object.keys(split), ...Object.keys(flat)])) samples[m] = split[m] || flat[m];
   const next = new Map<string, number>();
   for (const [m, a] of Object.entries(samples)) {
     a.sort((x, y) => x - y);
@@ -122,4 +132,4 @@ function parts(u: Usage, P: Price) {
   };
 }
 
-export { FALLBACK, priceOf, parts, family, modelLabel, tiers, setDerived, weigh, splitOf };
+export { FALLBACK, priceOf, parts, family, modelLabel, tiers, setDerived, weigh, splitOf, collapse, tokenCost, WEB_SEARCH_USD };
