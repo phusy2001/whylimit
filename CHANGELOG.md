@@ -7,6 +7,12 @@ All notable changes to WhyLimit are listed here. The format follows [Keep a Chan
 ### Added
 
 - **ESLint** (`npm run lint`, `eslint.config.js`). `npm run package` runs the lint and the unit tests before building the `.vsix`.
+- **Simple, repetitive work without a skill**: a short session (up to 8 replies, barely growing, no helper agents) now counts as simple work in *Model by type of work*, shown as its own row. Before, only the skills in `whylimit.routineSkills` counted, so the section was empty unless you used skills like `create-commit`. A request that has a skill is still decided by that list.
+
+### Changed
+
+- **Expensive vs. lighter model is decided by price, not by name.** WhyLimit reads the price table, takes the cheapest non-small model line (for example Sonnet, not Haiku) as the reference, and treats a model priced at least 1.5× higher as expensive. Model names and the price ratio in the text (for example "Opus, about 2.0× pricier than Sonnet") now come from your data instead of being hard-coded as Opus/Fable/Sonnet and "1.7×". New models are picked up without an update. Daily summaries saved by earlier versions keep working.
+- **Less developer-centric wording.** "Routine work" no longer assumes commits and PRs: the text says "simple, repetitive work", and the examples (`create-commit`, …) are the skills actually found in your history. The hand-off note mentions `git status` / `git diff` and edited files only when the session had a git branch or edits.
 
 ## [1.0.0] - 2026-12-01
 

@@ -11,6 +11,12 @@ const EN_WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const wdhm = (t, wd, loc) => `${wd[new Date(t).getDay()]} ${new Date(t).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}`;
 const hm = (t, loc) => new Date(t).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 /** Time left until t, e.g. "2 giờ 10 phút" / "2 h 10 min". */
+/** "(a, b, c)" with the top skills actually found in the data, or "". */
+const exSkills = (r, shortWord) => { const x = [...(r.bySkill || []).slice(0, 3).map((b) => b.skill), ...(r.simple > 0 ? [shortWord] : [])]; return x.length ? ` (${x.join(', ')})` : ''; };
+/** What the new session should check first; only mention git when the session had a branch. */
+const reviewHint = (f, git, files) => [f.branch && git, f.edited.length && files].filter(Boolean).join(', ');
+/** "Opus" / "Opus/Fable", or the fallback wording when the data names no model. */
+const nm = (x, dflt) => (Array.isArray(x) ? (x.length ? x.join('/') : '') : x) || dflt;
 const left = (t, h, m) => { const mins = Math.max(0, Math.round((t - Date.now()) / 60000)); const H = Math.floor(mins / 60); return H ? `${H} ${h} ${mins % 60} ${m}` : `${mins} ${m}`; };
 
 const vi = {
@@ -40,7 +46,7 @@ const vi = {
   metric: {
     longCtx: { name: 'Cuộc trò chuyện quá dài', tech: (k) => `cache read ở context ≥${k.alert}k`, desc: (v) => `${n0(v)}% mức dùng nằm ở các lượt có hội thoại rất dài.`, analogy: 'Hình dung: cuộc trò chuyện như cuốn sổ ghi chép. Càng dày thì mỗi lần Claude lật lại để trả lời càng tốn.' },
     baseline: { name: 'Chi phí khởi động mỗi phiên', tech: 'baseline: system prompt, CLAUDE.md, tools, skills', desc: (v) => `Mỗi phiên mới, Claude đã nạp khoảng ${n0(v)}k token trước khi bạn nói gì.`, analogy: 'Hình dung: như mở máy tính mà phải tải sẵn rất nhiều phần mềm trước khi dùng. Xem chi tiết ở tab "Thủ phạm".' },
-    bigModel: { name: 'Dùng mô hình mạnh nhất', tech: 'Opus / Fable', desc: (v) => `${n0(v)}% mức dùng dùng mô hình đắt hơn Sonnet khoảng 1,7 lần.`, analogy: 'Hình dung: như đi taxi hạng sang cho cả quãng đường ngắn.' },
+    bigModel: { name: 'Dùng mô hình mạnh nhất', tech: 'mô hình giá cao, xác định theo bảng giá', desc: (v, m) => `${n0(v)}% mức dùng chạy bằng ${nm(m && m.big, 'mô hình đắt')}, đắt hơn ${nm(m && m.ref, 'mô hình nhẹ hơn')}${m && m.ratio >= 1.05 ? ` khoảng ${m.ratio.toFixed(1).replace('.', ',')} lần` : ''}.`, analogy: 'Hình dung: như đi taxi hạng sang cho cả quãng đường ngắn.' },
     subagents: { name: 'Trợ lý phụ chạy nền', tech: 'subagent', desc: (v) => `${n0(v)}% mức dùng do các trợ lý phụ tiêu thụ.`, analogy: 'Hình dung: giao việc cho nhiều người cùng lúc thì tốn công của tất cả.' },
     output: { name: 'Câu trả lời dài', tech: 'output tokens (gồm thinking)', desc: (v, m) => `${n0(v)}% mức dùng dành cho chữ Claude viết ra (đắt nhất trên mỗi token)${m && m.thinkPct >= 1 ? `, trong đó ${n0(m.thinkPct)}% là phần Claude suy nghĩ trước khi trả lời` : ''}.`, analogy: 'Hình dung: trả tiền theo số chữ người dịch viết ra.' },
   },
@@ -56,10 +62,10 @@ const vi = {
     mcp: (a) => ({ t: `Tắt kết nối "${a.server}" khi không cần`, b: `Kết nối này chiếm ${n0(a.share)}% chi phí ngữ cảnh. Gõ /mcp để tắt.`, btn: 'Sao chép /mcp' }),
     fresh: (a) => ({ t: 'Mở phiên mới cho việc mới', b: `Phần hội thoại còn lại sau khi nén/nối tiếp chiếm ${n0(a.share)}% chi phí ngữ cảnh. Việc mới thì nên bắt đầu phiên sạch — dùng nút "Bàn giao" ở tab Phiên để không mất mạch.` }),
     agent: (a) => ({ t: 'Yêu cầu trợ lý phụ báo cáo ngắn gọn', b: `Kết quả từ trợ lý phụ chiếm ${n0(a.share)}% chi phí ngữ cảnh. Chỉ dùng khi tìm kiếm rộng.` }),
-    model: (a) => ({ t: 'Dùng mô hình nhẹ hơn cho việc đơn giản', b: `${n0(a.share)}% mức dùng dùng mô hình đắt. Gõ /model để chuyển sang Sonnet khi sửa lỗi nhỏ, commit, viết mô tả PR.`, btn: 'Sao chép /model' }),
-    routine: (a) => ({ t: 'Việc thường ngày đang chạy bằng mô hình đắt', b: `Commit, PR… chạy bằng Opus/Fable chiếm ${n0(a.share)}% mức dùng. Chuyển sang Sonnet cho các việc này tiết kiệm ~${n0(a.saving)}%.`, btn: 'Sao chép /model' }),
+    model: (a) => ({ t: 'Dùng mô hình nhẹ hơn cho việc đơn giản', b: `${n0(a.share)}% mức dùng dùng mô hình đắt. Gõ /model để chuyển sang ${nm(a.ref, 'mô hình nhẹ hơn')} khi làm việc đơn giản (sửa lỗi nhỏ, đổi tên, tóm tắt, viết lại văn bản).`, btn: 'Sao chép /model' }),
+    routine: (a) => ({ t: 'Việc đơn giản, lặp đi lặp lại đang chạy bằng mô hình đắt', b: `Những việc này chạy bằng ${nm(a.big, 'mô hình đắt')} chiếm ${n0(a.share)}% mức dùng. Chuyển sang ${nm(a.ref, 'mô hình nhẹ hơn')} cho các việc này tiết kiệm ~${n0(a.saving)}%.`, btn: 'Sao chép /model' }),
   },
-  actionName: { compact: 'Nén hội thoại sớm hơn', bash: 'Giới hạn kết quả lệnh', read: 'Đọc file có chọn lọc', assistant: 'Trả lời gọn hơn', baseline: 'Giảm chi phí khởi động', mcp: 'Tắt kết nối MCP', fresh: 'Mở phiên mới cho việc mới', agent: 'Trợ lý phụ báo cáo ngắn', model: 'Dùng mô hình nhẹ hơn', routine: 'Việc thường ngày dùng Sonnet' },
+  actionName: { compact: 'Nén hội thoại sớm hơn', bash: 'Giới hạn kết quả lệnh', read: 'Đọc file có chọn lọc', assistant: 'Trả lời gọn hơn', baseline: 'Giảm chi phí khởi động', mcp: 'Tắt kết nối MCP', fresh: 'Mở phiên mới cho việc mới', agent: 'Trợ lý phụ báo cáo ngắn', model: 'Dùng mô hình nhẹ hơn', routine: 'Việc đơn giản dùng mô hình nhẹ hơn' },
   noActions: 'Hiện chưa có hành động nào cần ưu tiên.',
   secTrend: 'So với trước đó',
   trendUp: (p, d) => `Tăng ${n0(p)}% so với ${d} ngày trước đó.`,
@@ -73,7 +79,7 @@ const vi = {
     none: 'Hiện chưa có phiên 5 giờ nào đang chạy; phiên mới bắt đầu từ tin nhắn tiếp theo.',
     time: (c) => `Bắt đầu ${hm(c.start, 'vi-VN')}, làm mới lúc ${hm(c.reset, 'vi-VN')} (còn ${left(c.reset, 'giờ', 'phút')}).`,
     used: (c) => `Đã dùng bằng ${n0(c.ofPeak)}% phiên nặng nhất trong 2 tuần qua · ${c.vsTypical >= 1.2 ? `gấp ${c.vsTypical.toFixed(1)} lần` : c.vsTypical < 0.8 ? 'ít hơn' : 'ngang'} một phiên bình thường.`,
-    warn: 'Phiên này đang nặng: nếu sợ bị chặn, hãy /compact hoặc dùng Sonnet cho việc nhẹ.',
+    warn: 'Phiên này đang nặng: nếu sợ bị chặn, hãy /compact hoặc dùng mô hình nhẹ hơn cho việc đơn giản.',
     notEnough: 'Chưa đủ lịch sử (cần ít nhất 3 phiên 5 giờ) để so sánh.',
     note: 'Claude tính hạn mức theo từng phiên 5 giờ, bắt đầu từ tin nhắn đầu tiên. Hạn mức chính xác không được công bố nên WhyLimit so với các phiên trước của chính bạn (ước tính, mọi dự án).',
   },
@@ -112,7 +118,7 @@ const vi = {
     baseline: 'Khởi động phiên (CLAUDE.md, công cụ, skill)', 'post-compact': 'Phần còn lại sau khi nén / nối tiếp', text: 'Tin nhắn của bạn',
     assistant: 'Chữ Claude tự viết (trả lời, suy nghĩ, lệnh)',
     agent: 'Kết quả trợ lý phụ (Agent)', 'tool:Bash': 'Kết quả lệnh chạy trên máy (Bash)', 'tool:Read': 'Nội dung file đọc (Read)', 'tool:Write': 'Ghi file (Write)',
-    'tool:Edit': 'Sửa file (Edit)', 'tool:Grep': 'Tìm kiếm trong code (Grep)', 'tool:Glob': 'Tìm file (Glob)', 'tool:Skill': 'Nạp skill (Skill)',
+    'tool:Edit': 'Sửa file (Edit)', 'tool:Grep': 'Tìm kiếm nội dung (Grep)', 'tool:Glob': 'Tìm file (Glob)', 'tool:Skill': 'Nạp skill (Skill)',
   }[id] || (id.startsWith('mcp:') ? `Kết nối ngoài: ${id.slice(4)} (MCP)` : id.startsWith('tool:') ? `Công cụ ${id.slice(5)}` : id)),
 
   // ---- Culprits tab
@@ -126,7 +132,7 @@ const vi = {
     mcp: { n: 'Kết nối MCP', h: 'Danh sách và hướng dẫn của các kết nối ngoài. Tắt server không dùng bằng lệnh /mcp.' },
     system: { n: 'Hướng dẫn gốc của Claude Code', h: 'Không thay đổi được.' },
     agents: { n: 'Danh sách loại trợ lý phụ', h: 'Các agent Claude có thể gọi. Xoá agent tự tạo không dùng trong .claude/agents.' },
-    other: { n: 'Thông tin môi trường', h: 'Git status, ngày giờ, thư mục làm việc…' },
+    other: { n: 'Thông tin môi trường', h: 'Ngày giờ, thư mục làm việc, trạng thái git (nếu có)…' },
   },
   secCommands: 'Lệnh nào tốn nhất?',
   commandsIntro: 'Tính theo chi phí ngữ cảnh: kết quả lệnh × số lượt nó bị mang theo.',
@@ -150,9 +156,10 @@ const vi = {
   repeatRow: (x) => `${x.kind === 'read' ? 'Đọc file' : 'Chạy lệnh'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count} lần · thừa ~${k1(x.tokens)} token · phiên "${x.title || 'chưa đặt tên'}"`,
   repeatsNone: 'Không phát hiện việc lặp lại đáng kể.',
   secRoutine: 'Mô hình theo loại việc',
-  routineLine: (r) => `Việc thường ngày (commit, PR, cập nhật tài liệu) chiếm ${n0(r.share)}% mức dùng, trong đó ${n0(r.bigShare)}% chạy bằng Opus/Fable. Chuyển sang Sonnet cho các việc này tiết kiệm ~${r.saving.toFixed(1)}%.`,
-  routineNone: 'Chưa thấy việc thường ngày nào (nhận diện qua các skill như create-commit, create-pull-request).',
-  routineHint: 'Danh sách skill được coi là "việc thường ngày" chỉnh ở setting whylimit.routineSkills.',
+  routineLine: (r) => `Việc đơn giản, lặp đi lặp lại${exSkills(r, 'phiên ngắn')} chiếm ${n0(r.share)}% mức dùng, trong đó ${n0(r.bigShare)}% chạy bằng ${nm(r.big, 'mô hình đắt')}. Chuyển sang ${nm(r.ref, 'mô hình nhẹ hơn')} cho các việc này tiết kiệm ~${r.saving.toFixed(1)}%.`,
+  routineNone: 'Chưa thấy việc đơn giản, lặp đi lặp lại nào. WhyLimit nhận diện qua các phiên ngắn, ít lượt, và qua danh sách skill ở setting whylimit.routineSkills.',
+  routineShort: 'Phiên ngắn, ít lượt (không dùng skill)',
+  routineHint: 'Phiên ngắn (tối đa 8 lượt, hội thoại gần như không dài thêm, không dùng trợ lý phụ) tự được tính. Với việc có dùng skill, danh sách skill chỉnh ở setting whylimit.routineSkills.',
 
   // ---- Sessions tab
   secTimeline: 'Xem lại một phiên',
@@ -172,7 +179,7 @@ const vi = {
     f.branch ? `- Nhánh git: ${f.branch}` : '',
     f.prompts.length ? '- Các yêu cầu gần nhất của tôi:\n' + f.prompts.map((p, i) => `  ${i + 1}. ${p.replace(/\s+/g, ' ')}`).join('\n') : '',
     f.edited.length ? '- Các file đã sửa:\n' + f.edited.map((x) => `  - ${x}`).join('\n') : '',
-    'Hãy xem lại trạng thái hiện tại (git status / git diff, đọc các file trên khi cần) rồi tiếp tục từ yêu cầu gần nhất. Không làm lại những gì đã xong.',
+    `Hãy xem lại trạng thái hiện tại${reviewHint(f, 'git status / git diff', 'đọc các file trên khi cần') ? ` (${reviewHint(f, 'git status / git diff', 'đọc các file trên khi cần')})` : ''} rồi tiếp tục từ yêu cầu gần nhất. Không làm lại những gì đã xong.`,
   ].filter(Boolean).join('\n'),
 
   // ---- Progress tab
@@ -258,7 +265,7 @@ const en = {
   metric: {
     longCtx: { name: 'Conversations too long', tech: (k) => `cache read at ≥${k.alert}k context`, desc: (v) => `${n0(v)}% of usage is spent on turns with a very long conversation.`, analogy: 'Think of a notebook: the thicker it gets, the more it costs each time Claude flips back through it to answer.' },
     baseline: { name: 'Start-up cost per session', tech: 'baseline: system prompt, CLAUDE.md, tools, skills', desc: (v) => `Every new session loads ~${n0(v)}k tokens before you type anything.`, analogy: 'Like booting a computer that loads lots of software before you can use it. See the Culprits tab for details.' },
-    bigModel: { name: 'Using the strongest model', tech: 'Opus / Fable', desc: (v) => `${n0(v)}% of usage runs on a model ~1.7x pricier than Sonnet.`, analogy: 'Like taking a luxury taxi for a short trip.' },
+    bigModel: { name: 'Using the strongest model', tech: 'higher-priced model, identified by the price table', desc: (v, m) => `${n0(v)}% of usage runs on ${nm(m && m.big, 'a pricier model')}, which is${m && m.ratio >= 1.05 ? ` ~${m.ratio.toFixed(1)}x` : ''} pricier than ${nm(m && m.ref, 'a lighter model')}.`, analogy: 'Like taking a luxury taxi for a short trip.' },
     subagents: { name: 'Background helpers', tech: 'subagents', desc: (v) => `${n0(v)}% of usage is consumed by helper agents.`, analogy: 'Handing work to many people at once costs everyone’s time.' },
     output: { name: 'Long replies', tech: 'output tokens (incl. thinking)', desc: (v, m) => `${n0(v)}% of usage is the text Claude writes (priciest per token)${m && m.thinkPct >= 1 ? `, of which ${n0(m.thinkPct)}% is Claude thinking before it answers` : ''}.`, analogy: 'Like paying a translator per word written.' },
   },
@@ -274,10 +281,10 @@ const en = {
     mcp: (a) => ({ t: `Disable "${a.server}" when unused`, b: `This connection is ${n0(a.share)}% of context cost. Run /mcp to turn it off.`, btn: 'Copy /mcp' }),
     fresh: (a) => ({ t: 'Start a fresh session for new work', b: `Context left over after compaction/resume is ${n0(a.share)}% of context cost. Start new tasks in a clean session — use the Hand-off button in the Sessions tab to keep continuity.` }),
     agent: (a) => ({ t: 'Ask helpers for short summaries', b: `Helper-agent results are ${n0(a.share)}% of context cost. Use them for broad searches only.` }),
-    model: (a) => ({ t: 'Use a lighter model for simple work', b: `${n0(a.share)}% of usage runs on the expensive model. Run /model to switch to Sonnet for small fixes, commits and PR text.`, btn: 'Copy /model' }),
-    routine: (a) => ({ t: 'Routine work runs on the expensive model', b: `Commits, PRs… on Opus/Fable are ${n0(a.share)}% of usage. Using Sonnet for them saves ~${n0(a.saving)}%.`, btn: 'Copy /model' }),
+    model: (a) => ({ t: 'Use a lighter model for simple work', b: `${n0(a.share)}% of usage runs on the expensive model. Run /model to switch to ${nm(a.ref, 'a lighter model')} for simple work (small fixes, renaming, summaries, rewording text).`, btn: 'Copy /model' }),
+    routine: (a) => ({ t: 'Simple, repetitive work runs on the expensive model', b: `This kind of work on ${nm(a.big, 'the expensive model')} is ${n0(a.share)}% of usage. Using ${nm(a.ref, 'a lighter model')} for them saves ~${n0(a.saving)}%.`, btn: 'Copy /model' }),
   },
-  actionName: { compact: 'Compact earlier', bash: 'Limit command output', read: 'Read selectively', assistant: 'Shorter replies', baseline: 'Reduce start-up cost', mcp: 'Disable MCP server', fresh: 'Fresh session for new work', agent: 'Short helper reports', model: 'Lighter model', routine: 'Sonnet for routine work' },
+  actionName: { compact: 'Compact earlier', bash: 'Limit command output', read: 'Read selectively', assistant: 'Shorter replies', baseline: 'Reduce start-up cost', mcp: 'Disable MCP server', fresh: 'Fresh session for new work', agent: 'Short helper reports', model: 'Lighter model', routine: 'Lighter model for simple work' },
   noActions: 'No priority actions right now.',
   secTrend: 'Compared with before',
   trendUp: (p, d) => `Up ${n0(p)}% vs the previous ${d} days.`, trendDown: (p, d) => `Down ${n0(Math.abs(p))}% vs the previous ${d} days.`,
@@ -290,7 +297,7 @@ const en = {
     none: 'No 5-hour block is running right now; a new one starts with your next message.',
     time: (c) => `Started ${hm(c.start, 'en-US')}, resets at ${hm(c.reset, 'en-US')} (${left(c.reset, 'h', 'min')} left).`,
     used: (c) => `Used ${n0(c.ofPeak)}% of your heaviest block in the last 2 weeks · ${c.vsTypical >= 1.2 ? `${c.vsTypical.toFixed(1)}× a normal block` : c.vsTypical < 0.8 ? 'less than a normal block' : 'about a normal block'}.`,
-    warn: 'This block is heavy: if you are worried about hitting the limit, /compact or use Sonnet for light work.',
+    warn: 'This block is heavy: if you are worried about hitting the limit, /compact or use a lighter model for simple work.',
     notEnough: 'Not enough history yet (needs at least 3 five-hour blocks) to compare.',
     note: 'Claude counts usage in 5-hour blocks that start with your first message. The exact limit is not published, so WhyLimit compares with your own past blocks (estimate, all projects).',
   },
@@ -329,7 +336,7 @@ const en = {
     baseline: 'Session start-up (CLAUDE.md, tools, skills)', 'post-compact': 'Left over after compaction / resume', text: 'Your messages',
     assistant: "Claude's own writing (replies, reasoning, commands)",
     agent: 'Helper agent results (Agent)', 'tool:Bash': 'Shell command output (Bash)', 'tool:Read': 'File contents read (Read)', 'tool:Write': 'File writes (Write)',
-    'tool:Edit': 'File edits (Edit)', 'tool:Grep': 'Code search (Grep)', 'tool:Glob': 'File search (Glob)', 'tool:Skill': 'Skill loading (Skill)',
+    'tool:Edit': 'File edits (Edit)', 'tool:Grep': 'Content search (Grep)', 'tool:Glob': 'File search (Glob)', 'tool:Skill': 'Skill loading (Skill)',
   }[id] || (id.startsWith('mcp:') ? `External connection: ${id.slice(4)} (MCP)` : id.startsWith('tool:') ? `Tool ${id.slice(5)}` : id)),
   secBaseline: 'What makes up the start-up cost?',
   baselineIntro: (b) => `Your latest session ("${b.title || 'untitled'}", ${b.date}) started at ~${k1(b.tokens)} tokens before you typed anything. This is paid on every session, so a one-time trim keeps paying off.`,
@@ -341,7 +348,7 @@ const en = {
     mcp: { n: 'MCP connections', h: 'Tool lists and instructions of external connections. Disable unused servers with /mcp.' },
     system: { n: 'Claude Code core instructions', h: 'Cannot be changed.' },
     agents: { n: 'Helper agent types', h: 'Agents Claude can call. Delete unused custom agents in .claude/agents.' },
-    other: { n: 'Environment info', h: 'Git status, date, working directory…' },
+    other: { n: 'Environment info', h: 'Date, working directory, git status (if any)…' },
   },
   secCommands: 'Which commands cost the most?',
   commandsIntro: 'Ranked by context cost: command output × the number of turns it is carried.',
@@ -365,9 +372,10 @@ const en = {
   repeatRow: (x) => `${x.kind === 'read' ? 'Read' : 'Ran'} ${x.kind === 'read' ? short(x.target) : x.target.slice(0, 80)} · ${x.count}× · ~${k1(x.tokens)} extra tokens · session "${x.title || 'untitled'}"`,
   repeatsNone: 'No significant repeats found.',
   secRoutine: 'Model by type of work',
-  routineLine: (r) => `Routine work (commits, PRs, doc updates) is ${n0(r.share)}% of usage, ${n0(r.bigShare)}% of it on Opus/Fable. Using Sonnet for it saves ~${r.saving.toFixed(1)}%.`,
-  routineNone: 'No routine work detected (recognised via skills such as create-commit, create-pull-request).',
-  routineHint: 'Which skills count as "routine" is set in whylimit.routineSkills.',
+  routineLine: (r) => `Simple, repetitive work${exSkills(r, 'short sessions')} is ${n0(r.share)}% of usage, ${n0(r.bigShare)}% of it on ${nm(r.big, 'the expensive model')}. Using ${nm(r.ref, 'a lighter model')} for it saves ~${r.saving.toFixed(1)}%.`,
+  routineNone: 'No simple, repetitive work detected. WhyLimit recognises it from short sessions with few turns, and from the skill list in whylimit.routineSkills.',
+  routineShort: 'Short sessions, few turns (no skill)',
+  routineHint: 'Short sessions (up to 8 turns, barely growing, no helper agents) count automatically. For work that uses a skill, the list is set in whylimit.routineSkills.',
   secTimeline: 'Replay a session',
   pickSession: 'Session:',
   timelineNote: (k) => `The blue line is conversation length per turn. Yellow line ${k.warn}k, red line ${k.alert}k (configurable in Settings). Numbers mark the biggest jumps.`,
@@ -384,7 +392,7 @@ const en = {
     f.branch ? `- Git branch: ${f.branch}` : '',
     f.prompts.length ? '- My most recent requests:\n' + f.prompts.map((p, i) => `  ${i + 1}. ${p.replace(/\s+/g, ' ')}`).join('\n') : '',
     f.edited.length ? '- Files edited:\n' + f.edited.map((x) => `  - ${x}`).join('\n') : '',
-    'Review the current state (git status / git diff, read the files above as needed), then continue from my most recent request. Do not redo finished work.',
+    `Review the current state${reviewHint(f, 'git status / git diff', 'read the files above as needed') ? ` (${reviewHint(f, 'git status / git diff', 'read the files above as needed')})` : ''}, then continue from my most recent request. Do not redo finished work.`,
   ].filter(Boolean).join('\n'),
   secApplied: 'Effect of changes you made',
   secLongTerm: 'Usage by week',

@@ -37,7 +37,7 @@ function metricFor(a, R) {
     case 'fresh': return { kind: 'pct', v: driverShare(R, 'post-compact') };
     case 'agent': return { kind: 'pct', v: driverShare(R, 'agent') };
     case 'assistant': return { kind: 'pct', v: driverShare(R, 'assistant') };
-    case 'model': return { kind: 'pct', v: pctOf(R, (R.model.opus || 0) + (R.model.fable || 0)) };
+    case 'model': return { kind: 'pct', v: pctOf(R, bigOf(R)) };
     case 'routine': return { kind: 'pct', v: pctOf(R, R.routine.bigCost) };
     default: return null;
   }
@@ -71,6 +71,8 @@ function baselineGroups(B) {
   return { tokens: B.tokens, title: B.title, date: new Date(B.t).toLocaleDateString('sv'), groups };
 }
 
+/** Cost on expensive models; summaries stored before this field existed hold Opus/Fable costs under `model`. */
+const bigOf = (R) => (R.bigCost != null ? R.bigCost : ((R.model && R.model.opus) || 0) + ((R.model && R.model.fable) || 0));
 function buildReport(R, prev, { quota = null } = {}) {
   const T = R.total || 1;
   const pct = (v) => (100 * (v || 0)) / T;
@@ -78,7 +80,7 @@ function buildReport(R, prev, { quota = null } = {}) {
   const metrics = [
     { id: 'longCtx', value: pct(R.cacheReadByCtx.long) },
     { id: 'baseline', value: R.baseline.n ? R.baseline.sum / R.baseline.n / 1000 : 0 },
-    { id: 'bigModel', value: pct((R.model.opus || 0) + (R.model.fable || 0)) },
+    { id: 'bigModel', value: pct(bigOf(R)), ref: R.tier && R.tier.ref, big: (R.tier && R.tier.big) || [], ratio: (R.tier && R.tier.ratio) || 0 },
     { id: 'subagents', value: pct(R.agent.subagents) },
     { id: 'output', value: pct(R.tokenType.output), thinkPct: pct(R.thinking) },
   ].map((m) => ({ ...m, level: level(m.value, LIMITS[m.id]) }));
@@ -110,9 +112,9 @@ function buildReport(R, prev, { quota = null } = {}) {
     else if (d.id === 'post-compact') actions.push({ id: 'fresh', share: d.share });
     else if (d.id === 'agent') actions.push({ id: 'agent', share: d.share });
   }
-  if (m.bigModel.level !== 'ok') actions.push({ id: 'model', share: m.bigModel.value, copy: '/model' });
+  if (m.bigModel.level !== 'ok') actions.push({ id: 'model', share: m.bigModel.value, ref: m.bigModel.ref, copy: '/model' });
   const routineSaving = pct(R.routine.saving);
-  if (routineSaving >= 1) actions.push({ id: 'routine', share: pct(R.routine.bigCost), saving: routineSaving, copy: '/model' });
+  if (routineSaving >= 1) actions.push({ id: 'routine', share: pct(R.routine.bigCost), saving: routineSaving, ref: m.bigModel.ref, big: m.bigModel.big, copy: '/model' });
   const seenA = new Set();
   const uniq = actions.filter((a) => { const k = a.id + (a.server || ''); return seenA.has(k) ? false : seenA.add(k); });
 
@@ -145,7 +147,7 @@ function buildReport(R, prev, { quota = null } = {}) {
     .sort((a, b) => b.share - a.share).slice(0, 5);
   const repeats = R.repeats.slice(0, 8).map((x) => ({ ...x, title: (R.sessionInfo[x.sid] && R.sessionInfo[x.sid].title) || '' }));
   const routine = {
-    share: pct(R.routine.cost), bigShare: pct(R.routine.bigCost), saving: routineSaving,
+    share: pct(R.routine.cost), bigShare: pct(R.routine.bigCost), saving: routineSaving, simple: pct(R.routine.simpleCost), ref: m.bigModel.ref, big: m.bigModel.big,
     bySkill: Object.entries(R.routine.bySkill).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ skill: k, share: pct(v) })),
   };
 

@@ -103,7 +103,7 @@ function tabCulprits({ rep, t, state }) {
   // 9. routine
   const r = C.routine;
   const routine = r.share > 0
-    ? `<p>${esc(t.routineLine(r))}</p>${r.bySkill.map((s) => barRow(s.skill, s.share, r.bySkill[0].share, `${s.share.toFixed(1)}%`)).join('')}`
+    ? `<p>${esc(t.routineLine(r))}</p>${[...r.bySkill.map((s) => [s.skill, s.share]), ...(r.simple > 0 ? [[t.routineShort, r.simple]] : [])].map(([k, v], _, all) => barRow(k, v, Math.max(...all.map((x) => x[1])), `${v.toFixed(1)}%`)).join('')}`
     : `<p class="muted">${t.routineNone}</p>`;
 
   return `

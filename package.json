@@ -109,7 +109,7 @@
             "commit",
             "commit-push-pr"
           ],
-          "description": "Skills treated as routine work (commits, PRs, docs) for the model-by-work-type check."
+          "description": "Skills treated as simple, repetitive work for the model-by-work-type check. Work without a skill is judged by session shape (short, few turns), so this list only matters for skill-based work."
         },
         "whylimit.exportSessionTitles": {
           "type": "boolean",

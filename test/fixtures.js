@@ -24,11 +24,11 @@ function session(root, project, sid) {
   const w = {
     file,
     /** Assistant reply with the given usage; `tools` = [{ name, input, resultChars }]. */
-    reply(t, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false } = {}) {
+    reply(t, { model = 'claude-sonnet-test', input = 0, read = 0, write = 0, write1h = 0, out = 100, think = 0, tools = [], side = false, skill } = {}) {
       const id = `req-${sid}-${++n}`;
       const content = tools.map((x, i) => ({ type: 'tool_use', id: `${id}-t${i}`, name: x.name, input: x.input || {} }));
       lines.push(JSON.stringify({
-        type: 'assistant', timestamp: new Date(t).toISOString(), sessionId: sid, requestId: id, isSidechain: side,
+        type: 'assistant', timestamp: new Date(t).toISOString(), sessionId: sid, requestId: id, isSidechain: side, ...(skill ? { attributionSkill: skill } : {}),
         message: {
           model, content,
           usage: {

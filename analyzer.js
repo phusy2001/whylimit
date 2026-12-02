@@ -99,6 +99,15 @@ const SOFT_CTX = DEFAULT_LIM.warn; // kept for export compatibility
 const CHARS_PER_TOKEN = 3.5;         // rough, for tool output sizes
 const IMAGE_CHARS = 5000;            // rough size of an image result
 const ROUTINE_SKILLS = ['create-commit', 'create-pull-request', 'sync-docs', 'build-release', 'commit', 'commit-push-pr'];
+// Fallback for work without a recognised skill: a short session that barely grows is "simple, repetitive" work.
+const SIMPLE_MAX_TURNS = 8;          // main-session replies
+const SIMPLE_MAX_GROWTH = 30000;     // tokens the conversation may grow beyond its first reply
+/** True for a short, small, helper-free session (a quick question, a small fix). Skills decide when a skill is attributed. */
+function isSimpleSession(F) {
+  const main = [];
+  for (const r of F.reqs) { if (r.side) return false; main.push(ctxOf(r.usage)); }
+  return main.length > 0 && main.length <= SIMPLE_MAX_TURNS && !F.compacts.length && Math.max(...main) - main[0] <= SIMPLE_MAX_GROWTH;
+}
 /** Context-length bucket for re-read cost; 'long' is at or above the model's alert threshold. */
 const bucketOf = (ctx, L) => (ctx >= L.alert ? 'long' : ctx >= L.warn ? 'high' : ctx >= L.warn / 2 ? 'mid' : 'short');
 
@@ -108,7 +117,30 @@ const ctxOf = (u) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + 
 const day = (t) => new Date(t).toLocaleDateString('sv');
 /** Local 'YYYY-MM-DD HH' bucket for the 24-hour chart. */
 const hourKey = (t) => { const d = new Date(t); return `${d.toLocaleDateString('sv')} ${String(d.getHours()).padStart(2, '0')}`; };
-const isBig = (model) => ['opus', 'fable'].includes(family(model));
+// ---- expensive vs. lighter models, judged by price (no model names to maintain) ------------------
+const BIG_RATIO = 1.5;        // "expensive" = output price at least this many times the lighter reference model's
+const SMALL_SHARE = 0.4;      // a model line priced below 40% of the median line is "small" (e.g. Haiku) and never the reference
+/** "claude-sonnet-5-5" -> "Sonnet"; the label shown to the user, derived from the id. */
+const modelLabel = (id) => { const w = String(id || '').replace(/^claude-/, '').match(/[a-z]+/i); return w ? w[0][0].toUpperCase() + w[0].slice(1).toLowerCase() : String(id || ''); };
+const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+let tierStamp = null; let tierVal = null;
+/** { ref: {id, label, price} | null, isBig(model) } from the price table (the built-in family prices when there is none). */
+function tiers() {
+  const S = readClaudeState();
+  if (tierVal && S.stamp === tierStamp) return tierVal;
+  // One price per model line (Sonnet, Opus…): its newest version in the table.
+  const lines = {};
+  for (const id of Object.keys(S.prices).length ? Object.keys(S.prices) : FAMILIES) {
+    const k = modelLabel(id);
+    if (!lines[k] || newer(id, lines[k]) > 0) lines[k] = id;
+  }
+  const cand = Object.values(lines).map((id) => ({ id, price: priceOf(id) })).filter((x) => x.price.out > 0).sort((a, b) => a.price.out - b.price.out);
+  const median = cand.length ? cand[Math.floor(cand.length / 2)].price.out : 0;
+  const ref = cand.find((x) => x.price.out >= SMALL_SHARE * median) || null;
+  tierStamp = S.stamp;
+  tierVal = { ref: ref && { id: ref.id, label: modelLabel(ref.id), price: ref.price }, isBig: (model) => !!ref && priceOf(model).out >= BIG_RATIO * ref.price.out - 1e-12 };
+  return tierVal;
+}
 
 function walk(dir, out) {
   let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -367,7 +399,7 @@ function parts(u, P) {
  * Window = [now-(offset+days)d, now-offset d]. Fractional days are fine.
  */
 /** Empty per-day summary: exactly the fields report.metricFor reads, so summaries can stand in for a full analysis. */
-const liteNew = () => ({ total: 0, requests: 0, cacheReadByCtx: { long: 0 }, drivers: {}, baseline: { sum: 0, n: 0 }, model: { opus: 0, fable: 0 }, routine: { bigCost: 0 }, autoCompacts: 0 });
+const liteNew = () => ({ total: 0, requests: 0, cacheReadByCtx: { long: 0 }, drivers: {}, baseline: { sum: 0, n: 0 }, bigCost: 0, routine: { bigCost: 0 }, autoCompacts: 0 });
 /** Project folder name of a transcript (first folder under its data root). */
 function projectOf(f) {
   for (const root of [roots.local, ...roots.extra]) {
@@ -381,6 +413,8 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
   const since = now - (offsetDays + days) * DAY;
   const until = now - offsetDays * DAY;
   const routine = new Set(routineSkills);
+  const tier = tiers(); const refP = tier.ref && tier.ref.price;
+  const bigByLabel = {};
   const R = {
     days, offsetDays, projectFilter, sessions: 0, requests: 0, total: 0,
     tokenType: {}, model: {}, agent: {}, skill: {}, mcp: {}, session: {}, day: {}, hour: {},
@@ -390,7 +424,8 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
     commands: {},        // cmdKey -> {cost, calls, chars, limited}
     reads: {},           // file -> {cost, calls, chars}
     repeats: [],         // {sid, kind, target, count, tokens}
-    routine: { cost: 0, bigCost: 0, saving: 0, bySkill: {} },
+    bigCost: 0, bigRefCost: 0, // cost on expensive models, and what the same usage would cost on the lighter reference model
+    routine: { cost: 0, bigCost: 0, saving: 0, simpleCost: 0, bySkill: {} },
     sessionInfo: {},     // id -> {title, cost, peakCtx, turns, first, last, points, jumps, compactAt}
     latestBaseline: null, // {parts, tokens, t, title}
     times: keepTimes ? [] : null, // [t, cost] per request, for 5-hour blocks
@@ -414,6 +449,7 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
       o.cost += cost; o.tokens += tok; o.events++; o.carry += carry;
       if (R.lite) { const x = L8(t); (x.drivers[id] ||= { cost: 0 }).cost += cost; }
     };
+    const simple = isSimpleSession(F);
     for (const r of F.reqs) {
       if (r.t < since || r.t > until) continue;
       const key = r.session + '|' + r.t + '|' + (r.usage.output_tokens || 0) + '|' + ctxOf(r.usage);
@@ -433,12 +469,19 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
       add(R.hour, hourKey(r.t), c);
       if (r.skill) add(R.skill, r.skill, c);
       if (r.mcp) add(R.mcp, r.mcp, c);
-      if (r.skill && routine.has(r.skill)) {
-        R.routine.cost += c; add(R.routine.bySkill, r.skill, c);
-        if (isBig(r.model)) {
-          const q = parts(r.usage, priceOf('sonnet'));
-          R.routine.bigCost += c; R.routine.saving += Math.max(0, c - (q.in + q.cw + q.cr + q.out));
-        }
+      // A request with a skill is routine only if that skill is on the list; without a skill, the session's shape decides.
+      const isRoutine = r.skill ? routine.has(r.skill) : simple;
+      const big = tier.isBig(r.model);
+      let refCost = 0;
+      if (big) {
+        const q = parts(r.usage, refP); refCost = q.in + q.cw + q.cr + q.out;
+        R.bigCost += c; R.bigRefCost += refCost; add(bigByLabel, modelLabel(r.model), c);
+      }
+      if (isRoutine) {
+        R.routine.cost += c;
+        if (r.skill) add(R.routine.bySkill, r.skill, c); else R.routine.simpleCost += c;
+        if (big) R.routine.bigCost += c;
+        if (big) R.routine.saving += Math.max(0, c - refCost);
       }
       const ctx = ctxOf(r.usage);
       const L = (limCache[r.model] ||= limitsFor(r.model));
@@ -450,11 +493,11 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
       si.cost += c; si.turns++; si.last = Math.max(si.last, r.t); si.first = Math.min(si.first, r.t);
       if (!r.side) { si.peakCtx = Math.max(si.peakCtx, ctx); si.lim = L; main.push({ r, P, cwRate: p.cwRate, ctx, sid }); }
       if (R.lite) {
-        const x = L8(r.t); const fam = family(r.model);
+        const x = L8(r.t);
         x.total += c; x.requests++;
         if (bucketOf(ctx, L) === 'long') x.cacheReadByCtx.long += p.cr;
-        if (fam === 'opus' || fam === 'fable') x.model[fam] += c;
-        if (r.skill && routine.has(r.skill) && isBig(r.model)) x.routine.bigCost += c;
+        if (big) x.bigCost += c;
+        if (isRoutine && big) x.routine.bigCost += c;
       }
     }
     if (!main.length) continue;
@@ -545,6 +588,12 @@ function analyze({ days = 7, offsetDays = 0, projectFilter = '', routineSkills =
   // Labels in the UI use the thresholds of the model that cost the most in this period.
   const top = Object.entries(R.modelCost).sort((a, b) => b[1] - a[1])[0];
   R.ctx = limitsFor(top ? top[0] : null);
+  // Which model is the lighter reference, which expensive ones were used, and how much pricier they really were.
+  R.tier = {
+    ref: tier.ref ? tier.ref.label : null,
+    big: Object.entries(bigByLabel).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k),
+    ratio: R.bigRefCost > 0 ? R.bigCost / R.bigRefCost : 0,
+  };
   return R;
 }
 

@@ -55,12 +55,13 @@ function update({ analyze, retentionDays = 30, now = Date.now(), file = FILE }) 
 
 /** Sum summaries into one object with the same shape (so report.metricFor can read it). */
 function merge(list) {
-  const out = { total: 0, requests: 0, cacheReadByCtx: { long: 0 }, drivers: {}, baseline: { sum: 0, n: 0 }, model: { opus: 0, fable: 0 }, routine: { bigCost: 0 }, autoCompacts: 0 };
+  const out = { total: 0, requests: 0, cacheReadByCtx: { long: 0 }, drivers: {}, baseline: { sum: 0, n: 0 }, bigCost: 0, routine: { bigCost: 0 }, autoCompacts: 0 };
   for (const x of list) {
     out.total += x.total || 0; out.requests += x.requests || 0; out.autoCompacts += x.autoCompacts || 0;
     out.cacheReadByCtx.long += (x.cacheReadByCtx && x.cacheReadByCtx.long) || 0;
     out.baseline.sum += (x.baseline && x.baseline.sum) || 0; out.baseline.n += (x.baseline && x.baseline.n) || 0;
-    out.model.opus += (x.model && x.model.opus) || 0; out.model.fable += (x.model && x.model.fable) || 0;
+    // Older stored days kept Opus/Fable costs under `model`.
+    out.bigCost += x.bigCost != null ? x.bigCost : ((x.model && x.model.opus) || 0) + ((x.model && x.model.fable) || 0);
     out.routine.bigCost += (x.routine && x.routine.bigCost) || 0;
     for (const [id, v] of Object.entries(x.drivers || {})) (out.drivers[id] ||= { cost: 0 }).cost += v.cost || 0;
   }
