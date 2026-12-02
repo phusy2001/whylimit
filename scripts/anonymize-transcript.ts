@@ -4,15 +4,15 @@
 //   (optional) --salt=<text>  makes the hashes reproducible; the default salt is random per run.
 //
 // Kept as they are: the structure and record types, every number and boolean, timestamps, model ids,
-// built-in tool names, and the small set of enum-like fields WhyLimit reads (type, subtype, role,
+// built-in Claude Code tool names (an explicit list; any other `name` is a hash), and the small set of enum-like fields WhyLimit reads (type, subtype, role,
 // trigger, kind, ...).
 // Replaced by a hash (the same input always gives the same short hash, so references still match):
 // ids and uuids, session ids, request ids, cwd, git branch, file paths, skill names, and MCP tool
 // names (mcp__server__tool -> mcp__<hash>__<hash>).
 // Replaced by a placeholder of the same length ('x' for every non-space character): every other
 // string (prompts, replies, thinking, tool inputs, tool output, titles, system prompts).
-// The markup WhyLimit's parser keys on survives: tags like <system-reminder>...</system-reminder>
-// and a leading '<', the section markers of the first request ("deferred tools", "MCP Server
+// The markup WhyLimit's parser keys on survives: the few tags it reads (<system-reminder>, <local-command-stdout>,
+// <command-name>... see KEEP_TAGS; any other tag name is replaced by 'x's of the same length) and a leading '<', the section markers of the first request ("deferred tools", "MCP Server
 // Instructions", ...), line structure, and "Set model to `id`" local-command output.
 // Not preserved: command and file keys inside tool inputs (Bash commands become placeholders,
 // so per-command statistics change), and image data (shortened to a few characters).
@@ -34,6 +34,14 @@ const HASH_KEYS = new Set([
   'accountUuid', 'organizationUuid', 'slug', 'cwd', 'gitBranch', 'file_path', 'notebook_path', 'trackingPath', 'path', 'prUrl',
   'prRepository', 'frameUrl', 'attributionSkill', 'attributionMcpServer',
 ]);
+/** Claude Code's built-in tools. A `name` outside this list (a custom agent, a plugin tool, anything a person named) is hashed. */
+const TOOL_NAMES = new Set([
+  'Bash', 'BashOutput', 'KillShell', 'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'NotebookRead', 'Glob', 'Grep', 'LS',
+  'Task', 'Agent', 'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'WebFetch', 'WebSearch', 'TodoWrite',
+  'Skill', 'SlashCommand', 'ToolSearch', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'Monitor', 'EnterWorktree', 'ExitWorktree',
+]);
+/** The only tags whose names stay: the ones the parser (parse.ts, baseline.ts, session.ts) looks for. */
+const KEEP_TAGS = new Set(['system-reminder', 'local-command-stdout', 'local-command-stderr', 'command-name', 'command-message', 'command-args', 'local-command-caveat']);
 const isHashKey = (k: string) => HASH_KEYS.has(k) || /(Id|Uuid|UUID)$/.test(k);
 
 // Pieces of text that stay as they are inside an otherwise replaced string.
@@ -48,6 +56,8 @@ function makeAnonymizer(salt: string) {
   };
   const mcp = (name: string) => name.split('__').map((p, i) => (i === 0 ? p : hash(p))).join('__');
   const blank = (s: string) => s.replace(/\S/g, 'x');
+  /** `<name>` or `</name>`: kept for the tags the parser reads, else the name becomes 'x's (same length). */
+  const tag = (t: string) => { const m = /^<(\/?)(.*)>$/.exec(t) as RegExpExecArray; return KEEP_TAGS.has(m[2]) ? t : `<${m[1]}${'x'.repeat(m[2].length)}>`; };
 
   /** Same length as `s`; only the markup survives. */
   function placeholder(s: string): string {
@@ -55,7 +65,7 @@ function makeAnonymizer(salt: string) {
     for (const m of s.matchAll(KEEP_TOKENS)) {
       out += blank(s.slice(last, m.index));
       const tok = m[0];
-      out += tok.startsWith('mcp__') ? mcp(tok) : tok;
+      out += tok.startsWith('mcp__') ? mcp(tok) : tok.startsWith('<') ? tag(tok) : tok;
       last = (m.index as number) + tok.length;
     }
     return out + blank(s.slice(last));
@@ -74,7 +84,7 @@ function makeAnonymizer(salt: string) {
     if (isHashKey(key)) return hash(s);
     if (KEEP_KEYS.has(key)) return s;
     if (MODEL_KEYS.has(key)) return /^[\w.\-[\]]+$/.test(s) ? s : placeholder(s);
-    if (key === 'name') return s.startsWith('mcp__') ? mcp(s) : /^[A-Z][A-Za-z]*$/.test(s) ? s : placeholder(s);
+    if (key === 'name') return s.startsWith('mcp__') ? mcp(s) : TOOL_NAMES.has(s) ? s : hash(s);
     return placeholder(s);
   }
 

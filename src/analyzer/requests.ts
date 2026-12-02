@@ -3,7 +3,7 @@
 
 import * as path from 'path';
 import { add, ctxOf, day, hourKey } from './util';
-import { priceOf, parts, family, modelLabel, weigh, splitOf } from './pricing';
+import { priceOf, parts, family, modelLabel, weigh, splitOf, collapse } from './pricing';
 import { limitsFor, bucketOf } from './limits';
 import { isSimpleSession } from './classify';
 import type { AnalysisResult, DaySummary, MainReq, RunState, Sink, TranscriptFile } from '../types';
@@ -40,7 +40,7 @@ function costRequests(S: RunState, F: TranscriptFile, f: string, L8: Sink['L8'])
     const P = priceOf(r.model); const p = parts(r.usage, P);
     const c = p.in + p.cw + p.cr + p.out; if (!c) continue;
     if (P.source !== 'table') add(S.srcCost[P.source], r.model || 'unknown', c);
-    if (r.session) { const m = (sessOf(S, r.session).models[r.model || ''] ||= { w: 0, cost: 0 }); m.w += weigh(splitOf(r.usage)); m.cost += c; }
+    if (r.session) { const m = (sessOf(S, r.session).models[r.model || ''] ||= { w: 0, wc: 0, cost: 0 }); const sp = splitOf(r.usage); m.w += weigh(sp); m.wc += weigh(collapse(sp)); m.cost += c; }
     const sid = r.session || path.basename(f);
     R.requests++; R.total += c;
     if (R.times) R.times.push([r.t, c]);

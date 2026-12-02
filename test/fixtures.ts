@@ -48,10 +48,10 @@ function session(root: string, project: string, sid: string) {
      * Claude Code's running cost for the session (a `cost-state` record). `models` = per model id the token counts
      * (in/out/cr/cw5/cw1h) and costUSD; `spaced` writes it with spaces after colons.
      */
-    costState({ models = {}, total, unknown = false, spaced = false, session = sid }: { models?: Record<string, { in?: number; out?: number; cr?: number; cw5?: number; cw1h?: number; cost: number }>; total?: number; unknown?: boolean; spaced?: boolean; session?: string } = {}) {
+    costState({ models = {}, total, unknown = false, spaced = false, session = sid }: { models?: Record<string, { in?: number; out?: number; cr?: number; cw5?: number; cw1h?: number; cost: number; nosplit?: boolean; web?: number }>; total?: number; unknown?: boolean; spaced?: boolean; session?: string } = {}) {
       const modelUsage = Object.fromEntries(Object.entries(models).map(([m, u]) => [m, {
         inputTokens: u.in || 0, outputTokens: u.out || 0, thinkingTokens: 0, cacheReadInputTokens: u.cr || 0, cacheCreationInputTokens: (u.cw5 || 0) + (u.cw1h || 0),
-        cacheCreationEphemeral5mInputTokens: u.cw5 || 0, cacheCreationEphemeral1hInputTokens: u.cw1h || 0, webSearchRequests: 0, costUSD: u.cost,
+        ...(u.nosplit ? {} : { cacheCreationEphemeral5mInputTokens: u.cw5 || 0, cacheCreationEphemeral1hInputTokens: u.cw1h || 0 }), webSearchRequests: u.web || 0, costUSD: u.cost,
       }]));
       const rec = { type: 'cost-state', sessionId: session, totalCostUSD: total ?? Object.values(models).reduce((a, u) => a + u.cost, 0), totalAPIDuration: 1, modelUsage, hasUnknownModelCost: unknown };
       lines.push(spaced ? JSON.stringify(rec, null, 1).replace(/\s*\n\s*/g, ' ') : JSON.stringify(rec));

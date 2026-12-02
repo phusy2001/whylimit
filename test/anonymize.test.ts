@@ -102,3 +102,41 @@ test('the anonymizer keeps ids consistent, copes with CRLF and a BOM, and drops 
   assert.equal(out[1].message.content[1].source.data, 'AAAA');
   assert.equal(out[1].message.content[1].source.media_type, 'image/png');
 });
+
+test('only built-in tool names and the tags the parser reads survive; custom names and other tags do not', () => {
+  const tools = ['Bash', 'Read', 'Task', 'Agent', 'WebFetch', 'Skill', 'ToolSearch', 'Acme', 'ProjectPhoenix-Agent'];
+  const s = session(projects, '-Users-bob-names', 'names-sess');
+  s.reply(NOW - 2 * HOUR, { write: 9000, out: 50 });
+  s.reply(NOW - 2 * HOUR + 60e3, { read: 9000, out: 200, tools: tools.map((name) => ({ name, input: {}, resultChars: 10 })) });
+  s.save();
+  const extra = [
+    { type: 'api-request-shape', shape: { system: [{ text: 'x' }], tools: [{ name: 'Acme', description: 'd' }, { name: 'Bash', description: 'd' }] } },
+    { type: 'user', timestamp: ts(0), origin: { kind: 'human' }, message: { content: '<ProjectPhoenix>secret</ProjectPhoenix> <system-reminder>r</system-reminder> <local-command-stdout>o</local-command-stdout> <command-name>/x</command-name> <command-message>m</command-message> <command-args>a</command-args> <local-command-stderr>e</local-command-stderr> <local-command-caveat>c</local-command-caveat> <acme-corp>' } },
+  ];
+  const records = fs.readFileSync(s.file, 'utf8').split('\n').filter(Boolean);
+  fs.writeFileSync(s.file, [JSON.stringify(extra[0]), ...records, JSON.stringify(extra[1])].join('\n') + '\n');
+  const text = fs.readFileSync(s.file, 'utf8');
+  const out = anonymize(text, 'names-salt');
+  for (const secret of ['Acme', 'ProjectPhoenix', 'acme-corp', 'secret']) assert.ok(!out.includes(secret), `leaked: ${secret}`);
+  const names = out.split('\n').filter(Boolean).flatMap((l) => JSON.parse(l)).flatMap((r) => (r.message && Array.isArray(r.message.content) ? r.message.content : [])).filter((b: any) => b.type === 'tool_use').map((b: any) => b.name);
+  assert.deepEqual(names.slice(0, 7), tools.slice(0, 7), 'built-in names are kept');
+  assert.match(names[7], /^h[0-9a-f]{8}$/); assert.match(names[8], /^h[0-9a-f]{8}$/);
+  assert.equal(names[7], JSON.parse(out.split('\n')[0]).shape.tools[0].name, 'the same custom name hashes alike everywhere');
+  assert.equal(JSON.parse(out.split('\n')[0]).shape.tools[1].name, 'Bash');
+  const prompt = JSON.parse(out.split('\n').filter(Boolean).pop() as string).message.content as string;
+  assert.equal(prompt.length, (extra[1].message as { content: string }).content.length, 'same length');
+  assert.ok(prompt.startsWith('<' + 'x'.repeat(14) + '>') && prompt.includes('</' + 'x'.repeat(14) + '>'), 'unknown tags keep their shape, not their name');
+  for (const tag of ['system-reminder', 'local-command-stdout', 'local-command-stderr', 'command-name', 'command-message', 'command-args', 'local-command-caveat']) assert.ok(prompt.includes(`<${tag}>`) && prompt.includes(`</${tag}>`), tag);
+  assert.ok(prompt.includes('<' + 'x'.repeat(9) + '>'), '<acme-corp> becomes <xxxxxxxxx>');
+
+  // the numbers do not change: requests, cost, token types and how many calls each kind of driver has
+  const dir = path.join(projects, '-anonymized-names');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'anon.jsonl'), out);
+  const A = a.analyze({ days: 3, projectFilter: '-Users-bob-names' }), B = a.analyze({ days: 3, projectFilter: '-anonymized-names' });
+  assert.equal(A.requests, 2);
+  assert.deepEqual({ ...summary(B), drivers: 0 }, { ...summary(A), drivers: 0 });
+  const events = (R: typeof A) => Object.values(R.drivers).map((d) => d.events).sort();
+  assert.deepEqual(events(B), events(A));
+  assert.ok(!Object.keys(B.drivers).some((k) => k.includes('Acme')));
+});

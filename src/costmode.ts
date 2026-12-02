@@ -16,9 +16,10 @@ function costMode(signedIn: boolean | null | undefined, quota: Partial<Quota> | 
   return quota && (isLive(quota.five) || isLive(quota.week)) ? 'quota' : 'equivalent';
 }
 
-/** N for "within N% of Claude Code's own estimate", or null when there is nothing to say (no data, too few sessions or too little spend — the same minimum the format warnings use — or gap too big). */
-function reconcileNote(rc: Pick<Reconcile, 'sessions' | 'costGap' | 'theirCost'> | null | undefined): number | null {
+/** N for "within N% of Claude Code's own estimate", or null when there is nothing to say (no data, too few sessions or too little spend — the same minimum the format warnings use — or either gap too big: a token gap means the cost gap is not about prices). */
+function reconcileNote(rc: Pick<Reconcile, 'sessions' | 'costGap' | 'tokenGap' | 'theirCost'> | null | undefined): number | null {
   if (!rc || rc.sessions < GAP_MIN_SESSIONS || !(rc.theirCost >= GAP_MIN_COST) || !Number.isFinite(rc.costGap)) return null;
+  if (!(Math.abs(rc.tokenGap) < GAP_WARN)) return null;
   const gap = Math.abs(rc.costGap);
   return gap < GAP_WARN ? Math.round(gap * 100) : null;
 }

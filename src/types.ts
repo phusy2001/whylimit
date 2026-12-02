@@ -33,7 +33,12 @@ export interface CostState {
   session: string;
   cost: number;
   unknownCost: boolean;
-  models: Record<string, TokenSplit & { cost: number }>;
+  /** `noSplit`: the row had no 5-minute/1-hour split, so all its cache writes are in cw5. `web`: web-search requests (their fee is inside `cost`). */
+  models: Record<string, TokenSplit & { cost: number; noSplit?: boolean; web?: number }>;
+  /** A reply in the main transcript came after this record: the session was still running (or ended without a final record). */
+  running?: boolean;
+  /** The latest earlier record of the session that has models, for when this one (the last) has none. */
+  prior?: CostState;
 }
 
 /** Claude Code's cost-state against WhyLimit's own figures, over the sessions that lie wholly inside the window. */
@@ -47,6 +52,8 @@ export interface Reconcile {
   costGap: number;
   /** Largest cost gaps first: [model id, gap in $]. */
   worst: [string, number][];
+  /** Models Claude Code counted in those sessions that no reply of ours used (its background calls): left out of the gaps, kept for diagnosis. */
+  onlyTheirs: { models: string[]; cost: number };
 }
 
 /** Language-neutral facts the format messages quote. */
@@ -664,5 +671,5 @@ export interface RunState {
   /** Cost per model priced without the table, by source. */
   srcCost: { fallback: Record<string, number>, derived: Record<string, number> };
   /** Per session: our tokens (fixed-ratio weighted) and cost per model, and whether part of it lies outside the window. */
-  sess: Map<string, { partial: boolean, models: Record<string, { w: number, cost: number }> }>;
+  sess: Map<string, { partial: boolean, models: Record<string, { w: number, wc: number, cost: number }> }>;
 }
