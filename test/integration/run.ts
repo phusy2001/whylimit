@@ -47,7 +47,16 @@ function fixtureHome(tmp: string): { home: string; folder: string } | null {
   return { home, folder };
 }
 
+/** Ends the child: SIGTERM, then SIGKILL if it has not exited 10 seconds later. */
+function stop(child: ReturnType<typeof spawn>) {
+  child.kill();
+  setTimeout(() => { if (child.exitCode == null && child.signalCode == null) child.kill('SIGKILL'); }, 10e3).unref();
+}
+
 async function main() {
+  // A last resort for anything below that never returns (a stalled download, a VS Code that ignores its signals):
+  // without it a hung run would hold a CI runner until the job's own time limit.
+  setTimeout(() => { console.error('Integration run did not finish within 8 minutes.'); process.exit(1); }, 8 * 60e3).unref();
   const exe = await vscodeExe();
   if (!exe) { console.error('VS Code executable not found; set VSCODE_PATH or WHYLIMIT_IT_VSCODE=stable.'); process.exit(2); }
 
@@ -77,13 +86,13 @@ async function main() {
   console.log(`VS Code: ${exe}`);
   const child = spawn(exe, args, { env, stdio: 'inherit' });
   let stoppedAfterResults = false;
-  const timer = setTimeout(() => { console.error('Timed out after 3 minutes.'); child.kill(); }, 180e3);
+  const timer = setTimeout(() => { console.error('Timed out after 3 minutes.'); stop(child); }, 180e3);
   // Some VS Code versions keep the test window open after the suite has finished. Once the results
   // are written, give it 20 seconds to close by itself, then close it and judge by the results.
   const poll = setInterval(() => {
     if (!fs.existsSync(result)) return;
     clearInterval(poll);
-    setTimeout(() => { if (child.exitCode == null) { stoppedAfterResults = true; child.kill(); } }, 20e3);
+    setTimeout(() => { if (child.exitCode == null) { stoppedAfterResults = true; stop(child); } }, 20e3);
   }, 500);
   child.on('exit', (code) => {
     clearTimeout(timer); clearInterval(poll);

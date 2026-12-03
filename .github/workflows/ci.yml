@@ -9,6 +9,7 @@ jobs:
   check:
     name: check (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +43,7 @@ jobs:
     # VS Code that package.json's engines.vscode allows.
     name: integration (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15 # a normal run takes 3-4 minutes; the default limit is 6 hours
     strategy:
       fail-fast: false
       matrix:
