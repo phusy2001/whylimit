@@ -33,7 +33,16 @@ async function vscodeExe(): Promise<string | null> {
     if (local || !CI) return local || null;
   }
   const { downloadAndUnzipVSCode } = await import('@vscode/test-electron');
-  return downloadAndUnzipVSCode({ version: want || 'stable', cachePath: path.join(root, '.vscode-test') });
+  // Runners sometimes fail to reach the update server for a moment (ETIMEDOUT); try three times before giving up.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadAndUnzipVSCode({ version: want || 'stable', cachePath: path.join(root, '.vscode-test') });
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      console.error(`Download attempt ${attempt} failed (${(e as { code?: string }).code || e}); retrying in ${10 * attempt} s.`);
+      await new Promise((r) => setTimeout(r, 10e3 * attempt));
+    }
+  }
 }
 
 /** A temporary home holding the newest fixture folder, or null to use the real home. */
